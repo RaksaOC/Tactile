@@ -2,8 +2,8 @@
 # Builds Tactile.app (via build.sh) and packages it as dist/Tactile-<version>.dmg.
 set -euo pipefail
 cd "${0:A:h}/.."
-VERSION="${1:-1.0.0}"
-./scripts/build.sh
+VERSION="${1:-1.0.1}"
+TACTILE_VERSION="$VERSION" ./scripts/build.sh
 STAGE=$(mktemp -d)/Tactile
 mkdir -p "$STAGE" dist
 ditto build/Tactile.app "$STAGE/Tactile.app"
