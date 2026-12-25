@@ -1,0 +1,157 @@
+import AppKit
+import SwiftUI
+import CMultitouch
+
+// `Tactile --probe [seconds]` prints raw trackpad touches, for diagnosing the private framework.
+if CommandLine.arguments.contains("--probe") {
+    let seconds = CommandLine.arguments.last.flatMap(Double.init) ?? 5
+    let n = hp_mt_start { touches, count, _, device, builtIn in
+        guard let touches, count > 0 else { return }
+        let desc = (0..<Int(count)).map { i -> String in
+            let t = touches[i]
+            return String(format: "#%d s%d (%.3f, %.3f)", t.identifier, t.state, t.x, t.y)
+        }.joined(separator: "  ")
+        print("dev\(device)\(builtIn ? "*" : "") \(desc)")
+    }
+    var w: Int32 = 0, h: Int32 = 0
+    let dims = hp_mt_surface_size(&w, &h)
+    print("devices: \(n)  surface: \(dims ? "\(w)x\(h)" : "unknown")  haptic: \(hp_haptic(2))")
+    print("volume: \(SystemVolume.get().map { String(format: "%.2f", $0) } ?? "n/a")  brightness: \(DisplayBrightness.get().map { String(format: "%.2f", $0) } ?? "n/a")  keyboard: \(KeyboardBacklight.get().map { String(format: "%.2f", $0) } ?? "n/a")")
+    print("Touch the trackpad… (\(Int(seconds))s)")
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds))
+    exit(0)
+}
+
+// `Tactile --cursortest`: hide the cursor from the background for 1.5 s and report visibility.
+if CommandLine.arguments.contains("--cursortest") {
+    print("before: \(CursorHider.isVisible.map(String.init) ?? "?")")
+    CursorHider.hide()
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
+    print("hidden: \(CursorHider.isVisible.map(String.init) ?? "?")")
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 1.2))
+    CursorHider.show()
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
+    print("after:  \(CursorHider.isVisible.map(String.init) ?? "?")")
+    exit(0)
+}
+
+// `Tactile --hudtest`: show the overlay with a simulated finger for a few seconds.
+if CommandLine.arguments.contains("--hudtest") {
+    let app = NSApplication.shared
+    app.setActivationPolicy(.accessory)
+    let model = HUDModel()
+    let hud = HUDController(model: model)
+    model.prepare(config: ConfigStore.shared.config, aspect: 1.625, values: [.left: 0.77, .right: 0.4])
+    hud.show()
+    model.touches = [CGPoint(x: 0.5, y: 0.62)]
+    model.flash(symbol: "playpause.fill", text: "Play / Pause")
+    DispatchQueue.main.asyncAfter(deadline: .now() + 3) { exit(0) }
+    app.run()
+}
+
+// `Tactile --render out.png`: render the pad view offscreen (for checking the design).
+if let i = CommandLine.arguments.firstIndex(of: "--render"), i + 1 < CommandLine.arguments.count {
+    let model = HUDModel()
+    model.prepare(config: ConfigStore.shared.config, aspect: 1.625, values: [.left: 0.77, .right: 0.4])
+    model.touches = [CGPoint(x: 0.5, y: 0.62), CGPoint(x: 0.96, y: 0.45)]
+    model.activeEdge = .right
+    let view = PadView(model: model).frame(width: 528, height: 325).padding(16)
+        .background(Color(white: 0.12)).environment(\.colorScheme, .dark)
+    MainActor.assumeIsolated {
+        let r = ImageRenderer(content: view)
+        r.scale = 2
+        if let img = r.nsImage, let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) {
+            try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: CommandLine.arguments[i + 1]))
+        }
+    }
+    exit(0)
+}
+
+// `Tactile --sensortest`: check every sensor Tactile reads.
+if CommandLine.arguments.contains("--sensortest") {
+    let acc = Accelerometer.shared
+    let detector = SlapDetector(thresholds: SlapSensitivity.medium.thresholds)
+    var events = 0
+    var gyroMax = 0.0
+    acc.subscribe("test") { x, y, z, _ in if detector.process(x, y, z) != nil { events += 1 } }
+    SPUStream.gyroscope.subscribe("test") { x, y, z, _ in gyroMax = max(gyroMax, (x * x + y * y + z * z).squareRoot()) }
+    LidAngleSensor.shared.start()
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 2))
+    let s = acc.lastSample
+    print(String(format: "accelerometer: %d samples in 2s  last (%.3f, %.3f, %.3f) g  false slaps while idle: %d", acc.sampleCount, s.x, s.y, s.z, events))
+    let g = SPUStream.gyroscope.lastSample
+    print(String(format: "gyroscope: %d samples  last (%.2f, %.2f, %.2f) °/s  max %.2f", SPUStream.gyroscope.sampleCount, g.x, g.y, g.z, gyroMax))
+    let (pitch, roll) = MotionHub.tilt(Vec3(x: s.x, y: s.y, z: s.z))
+    print(String(format: "tilt: pitch %.1f° roll %.1f°", pitch, roll))
+    print("lid angle: \(LidAngleSensor.shared.angle.map { "\(Int($0))°" } ?? "n/a")")
+    print("ambient light: \(AmbientLightSensor.shared.read().map { String(format: "%.1f lux", $0) } ?? "n/a")")
+    let th = ThermalSensors.shared.summary()
+    print(String(format: "thermals: SoC %.1f°C (max %.1f) battery %.1f°C SSD %.1f°C board %.1f°C system %.1f W fans %@",
+                 th.soc, th.socMax, th.battery, th.ssd, th.board, th.systemWatts, th.fans.map { "\(Int($0.actual))/\(Int($0.max))" }.joined(separator: ", ")))
+    let pm = PortMonitor.shared
+    pm.refresh()
+    for p in pm.ports { print("port \(p.id): \(p.connected ? "CONNECTED " + p.title : "empty") \(p.transports)") }
+    for c in CableInspector.read() { print("cable \(c.id): \(c.verdict)") }
+    let b = pm.battery
+    print(String(format: "battery %d%% %@ %.2fV %.2fA health %.0f%% cycles %d adapter %dW", b.percent, b.external ? "external" : "battery", b.voltage, b.amperage, b.health, b.cycles, b.adapterWatts))
+    let n1 = NetworkLab.interfaceBytes()
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 1))
+    let n2 = NetworkLab.interfaceBytes()
+    print("network: ↓ \(NetworkLab.rate(Double(n2.down &- n1.down)))  ↑ \(NetworkLab.rate(Double(n2.up &- n1.up)))  total ↓\(n2.down / 1_000_000) MB")
+    let screens = NSScreen.screens.map { "\($0.localizedName) notch=\($0.safeAreaInsets.top > 0) top=\($0.safeAreaInsets.top)" }
+    print("screens: \(screens)")
+    acc.shutdown()
+    SPUStream.gyroscope.shutdown()
+    exit(0)
+}
+
+// `Tactile --render-all DIR`: render the notch, hinge and ports views offscreen with demo data.
+if let i = CommandLine.arguments.firstIndex(of: "--render-all"), i + 1 < CommandLine.arguments.count {
+    let dir = URL(fileURLWithPath: CommandLine.arguments[i + 1])
+    NowPlaying.shared.loadDemo()
+    PortMonitor.shared.loadDemo()
+    MainActor.assumeIsolated {
+        @MainActor func save<V: View>(_ v: V, _ name: String, _ size: CGSize) {
+            let r = ImageRenderer(content: v.frame(width: size.width, height: size.height).background(Color(white: 0.55)))
+            r.scale = 2
+            if let img = r.nsImage, let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) {
+                try? rep.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent(name))
+            }
+        }
+        let c = NotchController.shared
+        let m = c.model
+        m.notchSize = CGSize(width: 190, height: 38)
+        save(NotchRootView(model: m, controller: c), "notch-music.png", CGSize(width: 820, height: 120))
+        m.activity = .hud(.volume, 0.62, false)
+        save(NotchRootView(model: m, controller: c), "notch-hud.png", CGSize(width: 820, height: 120))
+        m.activity = .port("bolt.fill", "140 W charger", "28.0 V · 5.00 A", true)
+        save(NotchRootView(model: m, controller: c), "notch-port.png", CGSize(width: 820, height: 120))
+        m.activity = .slap(2, 0.7)
+        save(NotchRootView(model: m, controller: c), "notch-slap.png", CGSize(width: 820, height: 120))
+        m.activity = nil
+        m.state = .open
+        save(NotchRootView(model: m, controller: c), "notch-open.png", CGSize(width: 820, height: 260))
+        m.tab = .tools
+        save(NotchRootView(model: m, controller: c), "notch-tools.png", CGSize(width: 820, height: 260))
+        save(PortsView(monitor: PortMonitor.shared), "ports.png", CGSize(width: 1200, height: 720))
+        HingeController.shared.model.angle = 104
+        save(HingeDiagram(angle: 104).padding(20).background(Color.black), "hinge.png", CGSize(width: 300, height: 160))
+        m.state = .closed
+        m.activity = .device("airpodspro", "AirPods Pro", [DeviceBattery(label: "Left", percent: 56), DeviceBattery(label: "Right", percent: 63), DeviceBattery(label: "Case", percent: 45)], true)
+        save(NotchRootView(model: m, controller: c), "notch-airpods.png", CGSize(width: 820, height: 120))
+        m.activity = nil
+        save(SpiritLevel(pitch: 3, roll: -2).frame(width: 160, height: 160).padding(10).background(Color.black), "level.png", CGSize(width: 180, height: 180))
+        save(ForcePage(store: ConfigStore.shared).frame(width: 900, height: 700), "force.png", CGSize(width: 900, height: 700))
+        print("rendering overview")
+        save(OverviewGrid(go: { _ in }).frame(width: 1080, height: 820).background(Color(white: 0.93)), "overview.png", CGSize(width: 1080, height: 820))
+    }
+    exit(0)
+}
+
+if CommandLine.arguments.contains("--selftest") { exit(SelfTest.run()) }
+
+let app = NSApplication.shared
+let delegate = AppDelegate()
+app.delegate = delegate
+app.setActivationPolicy(.accessory)
+app.run()

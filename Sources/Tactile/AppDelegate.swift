@@ -1,0 +1,303 @@
+import AppKit
+import Combine
+import SwiftUI
+
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private let store = ConfigStore.shared
+    private let hudModel = HUDModel()
+    private lazy var hud = HUDController(model: hudModel)
+    private lazy var engine = PadEngine(hud: hudModel)
+    private let tap = InputTap()
+    private var statusItem: NSStatusItem!
+    private var permissionTimer: Timer?
+    private var cancellables = Set<AnyCancellable>()
+
+    private var triggerHeld = false
+    private var pending: DispatchWorkItem?
+    private var savedCursor: CGPoint?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        _ = hud
+        setupStatusItem()
+
+        let mt = MultitouchMonitor.shared
+        let devices = mt.start()
+        NSLog("Tactile: multitouch devices = \(devices), aspect = \(mt.aspect)")
+        mt.builtInOnly = !store.config.externalTrackpads
+        mt.onFrame = { [weak self] touches in self?.engine.process(touches) }
+
+        tap.onFlags = { [weak self] flags in
+            self?.handleFlags(flags)
+            SensorKey.shared.flags(flags)
+        }
+        tap.onKeyDown = { [weak self] code in
+            if ForceLab.shared.capturing, code == 53 { DispatchQueue.main.async { ForceLab.shared.stopCapture() }; return true }
+            self?.handleKeyDown()
+            SensorKey.shared.keyDown()
+            return false
+        }
+        tap.suppressPointer = { [weak self] in (self?.engine.active ?? false) || ForceLab.shared.capturing }
+        tap.suppressMoves = { [weak self] in ((self?.engine.active ?? false) && ConfigStore.shared.config.freezeCursor) || ForceLab.shared.capturing }
+
+        store.$config.sink { [weak self] c in
+            MultitouchMonitor.shared.builtInOnly = !c.externalTrackpads
+            if !c.enabled { self?.cancelAndDeactivate() }
+            DispatchQueue.main.async { self?.updateStatusIcon() }
+        }.store(in: &cancellables)
+
+        startTapOrWaitForPermission()
+        startHardwareFeatures()
+
+        let ws = NSWorkspace.shared.notificationCenter
+        ws.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                MultitouchMonitor.shared.resetFrames()
+                MultitouchMonitor.shared.start()
+                Accelerometer.shared.restart()
+                SPUStream.gyroscope.restart()
+            }
+        }
+        ws.addObserver(forName: NSWorkspace.sessionDidResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.cancelAndDeactivate()
+        }
+
+        if !UserDefaults.standard.bool(forKey: "didShowWelcome") || !AXIsProcessTrusted() {
+            UserDefaults.standard.set(true, forKey: "didShowWelcome")
+            openSettings()
+        }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        cancelAndDeactivate()
+        MultitouchMonitor.shared.stop()
+        ForceLab.shared.stopCapture()
+        SoundEngine.shared.siren(false)
+        Accelerometer.shared.shutdown()
+        SPUStream.gyroscope.shutdown()
+        PowerLab.shared.save()
+    }
+
+    // MARK: Hardware features
+
+    private func startHardwareFeatures() {
+        PortMonitor.shared.start()
+        NowPlaying.shared.start()
+        HUDFeed.shared.start()
+        HingeController.shared.start()
+        NotchController.shared.start()
+        if store.config.slap.enabled { SlapController.shared.start() }
+        store.$config.map(\.slap).removeDuplicates().dropFirst().receive(on: RunLoop.main).sink { c in
+            SlapController.shared.apply(c)
+        }.store(in: &cancellables)
+        // Sensor lab: each of these only runs its sensors while a feature or a live view needs them.
+        MotionHub.shared.start()
+        KnockController.shared.start()
+        SensorKey.shared.start()
+        TheftAlarm.shared.start()
+        LightController.shared.start()
+        KeyboardFX.shared.start()
+        MicMonitor.shared.start()
+        AudioSpectrum.shared.start()
+        VisionLab.shared.start()
+        PowerLab.shared.start()
+        BluetoothMonitor.shared.start()
+        NetworkLab.shared.start()
+        DiskMonitor.shared.start()
+    }
+
+    // MARK: Permissions
+
+    private func startTapOrWaitForPermission() {
+        if AXIsProcessTrusted(), tap.start() {
+            permissionTimer?.invalidate()
+            permissionTimer = nil
+            updateStatusIcon()
+            return
+        }
+        Permissions.promptAccessibility()
+        permissionTimer?.invalidate()
+        permissionTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] t in
+            guard let self else { t.invalidate(); return }
+            if AXIsProcessTrusted(), self.tap.start() {
+                t.invalidate()
+                self.permissionTimer = nil
+                self.updateStatusIcon()
+            }
+        }
+    }
+
+    // MARK: Trigger handling
+
+    private func handleFlags(_ flags: CGEventFlags) {
+        let c = store.config
+        guard c.enabled else { return }
+        let down = c.trigger.matches(flags)
+        if down, !triggerHeld {
+            triggerHeld = true
+            pending?.cancel()
+            let w = DispatchWorkItem { [weak self] in
+                guard let self, self.triggerHeld else { return }
+                self.pending = nil
+                self.activate()
+            }
+            pending = w
+            DispatchQueue.main.asyncAfter(deadline: .now() + max(c.holdDelay, 0), execute: w)
+        } else if !down, triggerHeld {
+            triggerHeld = false
+            cancelAndDeactivate()
+        }
+    }
+
+    private func handleKeyDown() {
+        // Typing while holding means the key is being used as a modifier: don't take over.
+        pending?.cancel()
+        pending = nil
+    }
+
+    private func activate() {
+        guard !engine.active else { return }
+        if store.config.freezeCursor {
+            savedCursor = CGEvent(source: nil)?.location
+            CGAssociateMouseAndMouseCursorPosition(0)
+        }
+        if store.config.hideCursor { CursorHider.hide() }
+        MultitouchMonitor.shared.resetFrames()
+        MultitouchMonitor.shared.listening = true
+        SlapController.shared.suppressed = true
+        NotchController.shared.model.suppressHUD = true
+        engine.activate()
+        updateStatusIcon()
+    }
+
+    private func cancelAndDeactivate() {
+        pending?.cancel()
+        pending = nil
+        guard engine.active else { return }
+        MultitouchMonitor.shared.listening = false
+        engine.deactivate()
+        CursorHider.show()
+        SlapController.shared.suppressed = false
+        NotchController.shared.model.suppressHUD = false
+        CGAssociateMouseAndMouseCursorPosition(1)
+        if let p = savedCursor {
+            CGWarpMouseCursorPosition(p)
+            CGAssociateMouseAndMouseCursorPosition(1)
+            savedCursor = nil
+        }
+        updateStatusIcon()
+    }
+
+    // MARK: Status item
+
+    private func setupStatusItem() {
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        let menu = NSMenu()
+        menu.delegate = self
+        statusItem.menu = menu
+        updateStatusIcon()
+    }
+
+    private func updateStatusIcon() {
+        guard let button = statusItem?.button else { return }
+        let name: String
+        if !AXIsProcessTrusted() { name = "exclamationmark.triangle" }
+        else if !store.config.enabled { name = "rectangle.slash" }
+        else if engine.active { name = "rectangle.and.hand.point.up.left.fill" }
+        else { name = "rectangle.and.hand.point.up.left" }
+        let img = NSImage(systemSymbolName: name, accessibilityDescription: "Tactile")
+        img?.isTemplate = true
+        button.image = img
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let c = store.config
+        let header = NSMenuItem(title: "Tactile — hold \(c.trigger.label) for the control pad", action: nil, keyEquivalent: "")
+        header.isEnabled = false
+        menu.addItem(header)
+        menu.addItem(.separator())
+
+        let enabled = NSMenuItem(title: "Trackpad Control Pad", action: #selector(toggleEnabled), keyEquivalent: "")
+        enabled.state = c.enabled ? .on : .off
+        enabled.target = self
+        menu.addItem(enabled)
+
+        if !AXIsProcessTrusted() {
+            let perm = NSMenuItem(title: "Grant Accessibility Access…", action: #selector(grantAccess), keyEquivalent: "")
+            perm.target = self
+            menu.addItem(perm)
+        }
+
+        let preview = NSMenuItem(title: "Show Control Pad Preview", action: #selector(showPreview), keyEquivalent: "")
+        preview.target = self
+        menu.addItem(preview)
+
+        menu.addItem(.separator())
+        let notch = NSMenuItem(title: "Notch", action: #selector(toggleNotch), keyEquivalent: "")
+        notch.state = c.notch.enabled ? .on : .off
+        notch.target = self
+        menu.addItem(notch)
+        let slap = NSMenuItem(title: "Slap Detection", action: #selector(toggleSlap), keyEquivalent: "")
+        slap.state = c.slap.enabled ? .on : .off
+        slap.target = self
+        menu.addItem(slap)
+        let testSlap = NSMenuItem(title: "Test Slap", action: #selector(testSlap), keyEquivalent: "")
+        testSlap.target = self
+        menu.addItem(testSlap)
+        let ports = NSMenuItem(title: "Ports Visualizer…", action: #selector(showPorts), keyEquivalent: "p")
+        ports.target = self
+        menu.addItem(ports)
+        let alarm = TheftAlarm.shared
+        let alarmItem = NSMenuItem(title: alarm.state == .disarmed ? "Arm Theft Alarm" : "Disarm Theft Alarm…", action: #selector(toggleAlarm), keyEquivalent: "")
+        alarmItem.target = self
+        menu.addItem(alarmItem)
+        let metro = NSMenuItem(title: Metronome.shared.running ? "Stop Metronome" : "Start Metronome", action: #selector(toggleMetronome), keyEquivalent: "")
+        metro.target = self
+        menu.addItem(metro)
+        let time = NSMenuItem(title: "Feel the Time (haptic)", action: #selector(feelTime), keyEquivalent: "")
+        time.target = self
+        menu.addItem(time)
+        if let a = LidAngleSensor.shared.angle {
+            let lid = NSMenuItem(title: "Lid angle: \(Int(a))°", action: nil, keyEquivalent: "")
+            lid.isEnabled = false
+            menu.addItem(lid)
+        }
+        menu.addItem(.separator())
+
+        let settings = NSMenuItem(title: "Open Tactile…", action: #selector(openSettings), keyEquivalent: ",")
+        settings.target = self
+        menu.addItem(settings)
+
+        let reload = NSMenuItem(title: "Reload Config File", action: #selector(reloadConfig), keyEquivalent: "")
+        reload.target = self
+        menu.addItem(reload)
+
+        menu.addItem(.separator())
+        let quit = NSMenuItem(title: "Quit Tactile", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(quit)
+    }
+
+    @objc private func toggleEnabled() { store.config.enabled.toggle() }
+    @objc private func toggleNotch() { store.config.notch.enabled.toggle() }
+    @objc private func toggleSlap() { store.config.slap.enabled.toggle() }
+    @objc private func testSlap() { SlapController.shared.test() }
+    @objc private func showPorts() { PortsWindow.shared.show() }
+    @objc private func toggleAlarm() { TheftAlarm.shared.state == .disarmed ? TheftAlarm.shared.arm() : TheftAlarm.shared.disarmWithAuth() }
+    @objc private func toggleMetronome() { Metronome.shared.toggle() }
+    @objc private func feelTime() { HapticMorse.shared.tellTime() }
+    @objc private func grantAccess() { Permissions.openAccessibilitySettings(); startTapOrWaitForPermission() }
+    @objc private func reloadConfig() { store.reload() }
+
+    @objc private func showPreview() {
+        guard !engine.active else { return }
+        hudModel.prepare(config: store.config, aspect: MultitouchMonitor.shared.aspect,
+                         values: [.left: DisplayBrightness.get() ?? 0.5, .right: SystemVolume.get() ?? 0.5])
+        hud.show()
+        hud.hide(after: 2.5)
+    }
+
+    @objc func openSettings() {
+        MainWindow.shared.show()
+    }
+
+}

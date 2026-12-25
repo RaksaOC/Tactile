@@ -1,0 +1,567 @@
+import AppKit
+import AVFoundation
+import CoreLocation
+import EventKit
+import ServiceManagement
+import SwiftUI
+
+// MARK: - Pages
+
+enum Page: String, CaseIterable, Identifiable, Hashable {
+    case overview
+    case controlPad, notch, slap, knock, hinge
+    case motion, light, force, sound, camera, haptics
+    case ports, power, bluetooth, network, disks
+    case general
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .overview: return "Overview"
+        case .controlPad: return "Control Pad"
+        case .notch: return "Notch"
+        case .slap: return "Slap"
+        case .knock: return "Knock Codes"
+        case .hinge: return "Hinge"
+        case .motion: return "Motion & Alarm"
+        case .light: return "Ambient Light"
+        case .force: return "Trackpad Force"
+        case .sound: return "Sound"
+        case .camera: return "Camera"
+        case .haptics: return "Haptics & Keyboard"
+        case .ports: return "Ports & Cables"
+        case .power: return "Power & Thermals"
+        case .bluetooth: return "Bluetooth"
+        case .network: return "Wi‑Fi & Network"
+        case .disks: return "Disks"
+        case .general: return "General & Permissions"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .overview: return "square.grid.2x2.fill"
+        case .controlPad: return "rectangle.and.hand.point.up.left.fill"
+        case .notch: return "rectangle.topthird.inset.filled"
+        case .slap: return "hand.raised.fill"
+        case .knock: return "hand.tap.fill"
+        case .hinge: return "laptopcomputer"
+        case .motion: return "gyroscope"
+        case .light: return "sun.max.fill"
+        case .force: return "scalemass.fill"
+        case .sound: return "waveform"
+        case .camera: return "camera.fill"
+        case .haptics: return "light.max"
+        case .ports: return "cable.connector"
+        case .power: return "bolt.fill"
+        case .bluetooth: return "dot.radiowaves.left.and.right"
+        case .network: return "wifi"
+        case .disks: return "internaldrive.fill"
+        case .general: return "gearshape.fill"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .overview: return .gray
+        case .controlPad: return .blue
+        case .notch: return .black
+        case .slap: return .orange
+        case .knock: return .brown
+        case .hinge: return .indigo
+        case .motion: return .red
+        case .light: return .yellow
+        case .force: return .teal
+        case .sound: return .pink
+        case .camera: return .green
+        case .haptics: return .purple
+        case .ports: return .mint
+        case .power: return .green
+        case .bluetooth: return .blue
+        case .network: return .cyan
+        case .disks: return .gray
+        case .general: return .gray
+        }
+    }
+
+    static let sections: [(String, [Page])] = [
+        ("", [.overview]),
+        ("Tools", [.controlPad, .notch, .slap, .knock, .hinge]),
+        ("Sensors", [.motion, .light, .force, .sound, .camera, .haptics]),
+        ("Hardware", [.ports, .power, .bluetooth, .network, .disks]),
+        ("", [.general]),
+    ]
+}
+
+final class MainModel: ObservableObject {
+    @Published var page: Page? = .overview
+}
+
+final class MainWindow: NSObject, NSWindowDelegate {
+    static let shared = MainWindow()
+    let model = MainModel()
+    private var window: NSWindow?
+
+    func show(_ page: Page? = nil) {
+        if let page { model.page = page }
+        if window == nil {
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1320, height: 860),
+                             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+            w.title = "Tactile"
+            w.titlebarAppearsTransparent = true
+            w.toolbarStyle = .unified
+            w.isReleasedWhenClosed = false
+            w.minSize = NSSize(width: 1000, height: 640)
+            w.delegate = self
+            w.contentView = NSHostingView(rootView: MainView(model: model, store: ConfigStore.shared))
+            w.center()
+            w.setFrameAutosaveName("TactileMain")
+            window = w
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        window?.makeKeyAndOrderFront(nil)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        ForceLab.shared.stopCapture()
+        // Tear the view tree down so live pages stop their sensors.
+        window?.contentView = nil
+        window = nil
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        ForceLab.shared.stopCapture()
+    }
+}
+
+struct MainView: View {
+    @ObservedObject var model: MainModel
+    @ObservedObject var store: ConfigStore
+
+    var body: some View {
+        NavigationSplitView {
+            List(selection: $model.page) {
+                ForEach(Array(Page.sections.enumerated()), id: \.offset) { _, section in
+                    Section(section.0) {
+                        ForEach(section.1) { p in
+                            Label {
+                                Text(p.title)
+                            } icon: {
+                                Image(systemName: p.symbol)
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(.white)
+                                    .frame(width: 22, height: 22)
+                                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(p.tint.gradient))
+                            }
+                            .tag(p)
+                        }
+                    }
+                }
+            }
+            .listStyle(.sidebar)
+            .navigationSplitViewColumnWidth(min: 210, ideal: 230)
+        } detail: {
+            Group {
+                switch model.page ?? .overview {
+                case .overview: OverviewPage(go: { model.page = $0 })
+                case .controlPad: ControlPadPage(store: store)
+                case .notch: NotchPage(store: store)
+                case .slap: SlapPage(store: store)
+                case .knock: KnockPage(store: store)
+                case .hinge: HingePage(store: store)
+                case .motion: MotionPage(store: store)
+                case .light: LightPage(store: store)
+                case .force: ForcePage(store: store)
+                case .sound: SoundPage(store: store)
+                case .camera: CameraPage(store: store)
+                case .haptics: HapticsPage(store: store)
+                case .ports: PortsPage(store: store)
+                case .power: PowerPage(store: store)
+                case .bluetooth: BluetoothPage(store: store)
+                case .network: NetworkPage(store: store)
+                case .disks: DisksPage(store: store)
+                case .general: GeneralPage(store: store)
+                }
+            }
+            .id(model.page)
+            .navigationTitle((model.page ?? .overview).title)
+        }
+        .frame(minWidth: 1000, minHeight: 640)
+    }
+}
+
+// MARK: - Shared building blocks
+
+/// Dark rounded card for live sensor views.
+struct Hero<Content: View>: View {
+    var height: CGFloat? = nil
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        content
+            .frame(maxWidth: .infinity)
+            .frame(height: height)
+            .padding(16)
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.black.opacity(0.88)))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(0.06)))
+            .environment(\.colorScheme, .dark)
+            .foregroundStyle(.white)
+    }
+}
+
+/// A Form with a live hero card on top.
+struct PageForm<HeroContent: View, Content: View>: View {
+    var heroHeight: CGFloat? = nil
+    @ViewBuilder var hero: HeroContent
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        Form {
+            Section {
+                Hero(height: heroHeight) { hero }
+                    .listRowInsets(EdgeInsets())
+            }
+            .listRowBackground(Color.clear)
+            content
+        }
+        .formStyle(.grouped)
+    }
+}
+
+struct SliderRow: View {
+    let title: String
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    var format: (Double) -> String = { String(format: "%.0f", $0) }
+
+    var body: some View {
+        LabeledContent(title) {
+            HStack {
+                Slider(value: $value, in: range)
+                Text(format(value)).monospacedDigit().frame(width: 64, alignment: .trailing)
+            }
+        }
+    }
+}
+
+struct Footnote: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View { Text(text).font(.caption).foregroundStyle(.secondary) }
+}
+
+/// Simple line chart for live values.
+struct Sparkline: View {
+    let values: [Double]
+    var range: ClosedRange<Double>? = nil
+    var color: Color = .accentColor
+    var fill = true
+
+    var body: some View {
+        GeometryReader { g in
+            let lo = range?.lowerBound ?? (values.min() ?? 0)
+            let hi = range?.upperBound ?? max((values.max() ?? 1), lo + 1e-6)
+            let span = max(hi - lo, 1e-9)
+            let pts = values.enumerated().map { i, v in
+                CGPoint(x: g.size.width * CGFloat(i) / CGFloat(max(values.count - 1, 1)),
+                        y: g.size.height * (1 - CGFloat((min(max(v, lo), hi) - lo) / span)))
+            }
+            ZStack {
+                if fill, let first = pts.first, let last = pts.last {
+                    Path { p in
+                        p.move(to: CGPoint(x: first.x, y: g.size.height))
+                        pts.forEach { p.addLine(to: $0) }
+                        p.addLine(to: CGPoint(x: last.x, y: g.size.height))
+                        p.closeSubpath()
+                    }
+                    .fill(LinearGradient(colors: [color.opacity(0.35), color.opacity(0)], startPoint: .top, endPoint: .bottom))
+                }
+                Path { p in
+                    guard let first = pts.first else { return }
+                    p.move(to: first)
+                    pts.dropFirst().forEach { p.addLine(to: $0) }
+                }
+                .stroke(color, style: StrokeStyle(lineWidth: 1.6, lineJoin: .round))
+            }
+        }
+    }
+}
+
+struct BigValue: View {
+    let value: String
+    let unit: String
+    var caption: String? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(value).font(.system(size: 44, weight: .bold, design: .rounded)).monospacedDigit()
+                    .contentTransition(.numericText())
+                Text(unit).font(.system(size: 18, weight: .semibold, design: .rounded)).foregroundStyle(.white.opacity(0.6))
+            }
+            if let caption { Text(caption).font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.6)) }
+        }
+    }
+}
+
+struct MeterBar: View {
+    let value: Double   // 0…1
+    var color: Color = .accentColor
+    var body: some View {
+        GeometryReader { g in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.white.opacity(0.1))
+                Capsule().fill(color.gradient).frame(width: max(4, g.size.width * min(max(value, 0), 1)))
+            }
+        }
+        .frame(height: 6)
+    }
+}
+
+extension View {
+    /// Runs `start` when the view appears and `stop` when it goes away.
+    func live(_ start: @escaping () -> Void, _ stop: @escaping () -> Void) -> some View {
+        onAppear(perform: start).onDisappear(perform: stop)
+    }
+}
+
+// MARK: - Overview
+
+struct OverviewPage: View {
+    let go: (Page) -> Void
+
+    var body: some View {
+        ScrollView { OverviewGrid(go: go) }
+            .live({
+                MotionHub.shared.retainUI(); LightController.shared.retainUI(); PowerLab.shared.retainUI()
+                NetworkLab.shared.retain(); DiskMonitor.shared.retain(); BluetoothMonitor.shared.refresh()
+            }, {
+                MotionHub.shared.releaseUI(); LightController.shared.releaseUI(); PowerLab.shared.releaseUI()
+                NetworkLab.shared.release(); DiskMonitor.shared.release()
+            })
+    }
+}
+
+struct OverviewGrid: View {
+    let go: (Page) -> Void
+    @ObservedObject private var hinge = HingeController.shared.model
+    @ObservedObject private var motion = MotionHub.shared
+    @ObservedObject private var light = LightController.shared
+    @ObservedObject private var power = PowerLab.shared
+    @ObservedObject private var ports = PortMonitor.shared
+    @ObservedObject private var net = NetworkLab.shared
+    @ObservedObject private var bt = BluetoothMonitor.shared
+    @ObservedObject private var slap = SlapController.shared
+    @ObservedObject private var disks = DiskMonitor.shared
+    @ObservedObject private var alarm = TheftAlarm.shared
+
+    private let columns = [GridItem(.adaptive(minimum: 230, maximum: 400), spacing: 14)]
+
+    var body: some View {
+            VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Your MacBook, live").font(.system(size: 26, weight: .bold, design: .rounded))
+                    Text("Every sensor Tactile can read. Click a tile to open its tools.").foregroundStyle(.secondary)
+                }
+                Grid4(columns: columns) {
+                    tile(.hinge, "Lid angle", "\(Int(hinge.angle))°", posture(hinge.angle)) {
+                        HingeDiagram(angle: hinge.angle).frame(height: 54)
+                    }
+                    tile(.motion, "Tilt & motion", String(format: "%.1f° / %.1f°", motion.pitch, motion.roll), motion.surface.label) {
+                        Sparkline(values: motion.seismo, range: 0...60, color: .red).frame(height: 44)
+                    }
+                    tile(.light, "Ambient light", light.lux.map { String(format: "%.0f lux", $0) } ?? "—", lightLabel(light.lux)) {
+                        Sparkline(values: light.history, color: .yellow).frame(height: 44)
+                    }
+                    tile(.power, "Battery", "\(ports.battery.percent)%", batteryLine) {
+                        MeterBar(value: Double(ports.battery.percent) / 100, color: ports.battery.external ? .green : .white)
+                    }
+                    tile(.power, "Thermals", power.thermal.soc > 0 ? String(format: "%.0f°C", power.thermal.soc) : "—", fanLine) {
+                        MeterBar(value: power.thermal.soc / 105, color: power.thermal.soc > 85 ? .red : .orange)
+                    }
+                    tile(.network, "Wi‑Fi", net.rssi != 0 ? "\(net.rssi) dBm" : "Off", "↓ \(NetworkLab.rate(net.down))  ↑ \(NetworkLab.rate(net.up))") {
+                        Sparkline(values: net.signalHistory, range: -95 ... -30, color: .cyan).frame(height: 44)
+                    }
+                    tile(.bluetooth, "Bluetooth", "\(bt.devices.filter(\.connected).count) connected", btLine) {
+                        HStack { ForEach(bt.devices.filter(\.connected)) { Image(systemName: $0.symbol) } }.font(.system(size: 18))
+                    }
+                    tile(.ports, "Ports", "\(ports.ports.filter(\.connected).count) in use", ports.ports.filter(\.connected).map(\.title).joined(separator: ", ")) {
+                        HStack(spacing: 6) {
+                            ForEach(ports.ports) { p in
+                                Image(systemName: p.connected ? p.symbol : p.kind.symbol)
+                                    .foregroundStyle(p.connected ? p.color : .white.opacity(0.25))
+                            }
+                        }
+                    }
+                    tile(.disks, "Disks", disks.reading || disks.writing ? "Busy" : "Idle",
+                         disks.disks.map { "\($0.name): ↓\(NetworkLab.rate($0.read)) ↑\(NetworkLab.rate($0.write))" }.first ?? "") {
+                        HStack {
+                            Circle().fill(disks.reading ? Color.green : Color.white.opacity(0.15)).frame(width: 10)
+                            Text("read").font(.caption)
+                            Circle().fill(disks.writing ? Color.orange : Color.white.opacity(0.15)).frame(width: 10)
+                            Text("write").font(.caption)
+                        }
+                    }
+                    tile(.slap, "Slaps today", "\(slap.todayCount)", String(format: "Hardest %.2f g", slap.hardest)) {
+                        MeterBar(value: slap.lastIntensity, color: .orange)
+                    }
+                    tile(.motion, "Theft alarm", alarmText, "Arm from the Motion page, a knock code or the notch") {
+                        Image(systemName: alarm.state == .disarmed ? "lock.open" : "lock.shield.fill")
+                            .font(.system(size: 22)).foregroundStyle(alarm.state == .disarmed ? .white.opacity(0.4) : .green)
+                    }
+                }
+            }
+            .padding(24)
+    }
+
+    private var alarmText: String {
+        switch alarm.state {
+        case .disarmed: return "Off"
+        case .arming(let n): return "Arming \(n)s"
+        case .armed: return "Armed"
+        case .triggered: return "TRIGGERED"
+        }
+    }
+
+    private var batteryLine: String {
+        let b = ports.battery
+        if b.external { return String(format: "%@ · %.0f W in", b.charging ? "Charging" : "Plugged in", b.inputWatts) }
+        return String(format: "%.1f W draw · %d%% health", abs(b.powerWatts), Int(b.health))
+    }
+
+    private var fanLine: String {
+        let fans = power.thermal.fans.map { "\(Int($0.actual))" }.joined(separator: " / ")
+        return fans.isEmpty ? String(format: "%.0f W system", power.thermal.systemWatts) : "Fans \(fans) rpm · \(Int(power.thermal.systemWatts)) W"
+    }
+
+    private var btLine: String {
+        bt.devices.filter(\.connected).map { d in
+            d.batteries.isEmpty ? d.name : "\(d.name) \(d.batteries.map { "\($0.percent)%" }.joined(separator: "/"))"
+        }.joined(separator: ", ")
+    }
+
+    private func posture(_ a: Double) -> String {
+        a < 5 ? "Closed" : a < 40 ? "Nearly closed" : a < 95 ? "Upright" : a < 135 ? "Normal" : "Laid back"
+    }
+
+    private func lightLabel(_ l: Double?) -> String {
+        guard let l else { return "Sensor unavailable" }
+        return l < 10 ? "Dark room" : l < 100 ? "Dim" : l < 500 ? "Indoor light" : l < 5000 ? "Bright" : "Daylight"
+    }
+
+    private func tile<V: View>(_ page: Page, _ title: String, _ value: String, _ caption: String, @ViewBuilder visual: () -> V) -> some View {
+        Button { go(page) } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Image(systemName: page.symbol).foregroundStyle(page.tint == .black ? .white : page.tint)
+                    Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.65))
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(.white.opacity(0.3))
+                }
+                Text(value).font(.system(size: 26, weight: .bold, design: .rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+                    .contentTransition(.numericText())
+                visual()
+                Text(caption).font(.system(size: 11)).foregroundStyle(.white.opacity(0.55)).lineLimit(1)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, minHeight: 172, maxHeight: 172, alignment: .topLeading)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.black.opacity(0.86)))
+            .environment(\.colorScheme, .dark)
+            .foregroundStyle(.white)
+        }
+        .buttonStyle(PressableButtonStyle())
+    }
+}
+
+/// LazyVGrid on screen; ImageRenderer can't draw lazy grids, so it's swapped for an eager one when rendering.
+struct Grid4<Content: View>: View {
+    let columns: [GridItem]
+    @ViewBuilder var content: Content
+    var body: some View {
+        LazyVGrid(columns: columns, spacing: 14) { content }
+    }
+}
+
+// MARK: - General & permissions
+
+struct GeneralPage: View {
+    @ObservedObject var store: ConfigStore
+    @State private var loginEnabled = SMAppService.mainApp.status == .enabled
+    @State private var tick = 0
+    private let timer = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Launch Tactile at login", isOn: Binding(get: { loginEnabled }, set: { on in
+                    do {
+                        if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+                    } catch { NSLog("Tactile login item: \(error)") }
+                    loginEnabled = SMAppService.mainApp.status == .enabled
+                }))
+                HStack {
+                    Button("Reveal config file") { NSWorkspace.shared.activateFileViewerSelecting([store.fileURL]) }
+                    Button("Reload config") { store.reload() }
+                    Spacer()
+                    Button("Reset everything to defaults", role: .destructive) { store.config = Config() }
+                }
+            } header: { Text("General") }
+
+            Section {
+                permission("Accessibility", "Control pad hold key, tilt-scroll, sending keys", AXIsProcessTrusted() ? .granted : .missing,
+                           "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") { Permissions.promptAccessibility() }
+                permission("Camera", "Notch mirror, presence, gestures, posture, alarm photos", status(AVCaptureDevice.authorizationStatus(for: .video)),
+                           "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera") { AVCaptureDevice.requestAccess(for: .video) { _ in } }
+                permission("Microphone", "Noise meter, clap and whistle commands", status(AVCaptureDevice.authorizationStatus(for: .audio)),
+                           "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone") { AVCaptureDevice.requestAccess(for: .audio) { _ in } }
+                permission("Location", "Wi‑Fi network names (for places)", NetworkLab.shared.locationAuthorized ? .granted : .missing,
+                           "x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices") { NetworkLab.shared.requestLocation() }
+                permission("Calendar", "Upcoming events in the notch", EKEventStore.authorizationStatus(for: .event) == .fullAccess ? .granted : .missing,
+                           "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars") { CalendarService.shared.refresh() }
+                permission("Audio capture", "Visualizer that reacts to what's playing", .unknown,
+                           "x-apple.systempreferences:com.apple.preference.security?Privacy_AudioCapture") { AudioSpectrum.shared.retain(key: "probe"); DispatchQueue.main.asyncAfter(deadline: .now() + 2) { AudioSpectrum.shared.release(key: "probe") } }
+                permission("Automation", "Music/Spotify now playing, Dark Mode switching", .unknown,
+                           "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") { Appearance.setDark(Appearance.isDark) }
+            } header: { Text("Permissions") } footer: {
+                Footnote("Each feature asks for its permission the first time you turn it on. Everything stays on this Mac.")
+            }
+            .id(tick)
+
+            Section("About") {
+                LabeledContent("Accelerometer", value: Accelerometer.shared.available ? "Found" : "Not found")
+                LabeledContent("Gyroscope", value: SPUStream.gyroscope.available ? "Found" : "Not found")
+                LabeledContent("Lid angle sensor", value: LidAngleSensor.shared.available ? "Found" : "Not found")
+                LabeledContent("Ambient light sensor", value: AmbientLightSensor.shared.available ? "Found" : "Not found")
+                LabeledContent("Trackpads", value: "\(max(MultitouchMonitor.shared.deviceCount, 0))")
+                LabeledContent("Sensors streaming now", value: (Accelerometer.shared.subscribers + SPUStream.gyroscope.subscribers.map { "gyro:\($0)" }).joined(separator: ", ").ifEmpty("none"))
+            }
+        }
+        .formStyle(.grouped)
+        .onReceive(timer) { _ in tick += 1 }
+    }
+
+    enum PermState { case granted, missing, unknown }
+
+    private func status(_ s: AVAuthorizationStatus) -> PermState { s == .authorized ? .granted : .missing }
+
+    private func permission(_ name: String, _ use: String, _ state: PermState, _ url: String, request: @escaping () -> Void) -> some View {
+        HStack {
+            Image(systemName: state == .granted ? "checkmark.circle.fill" : state == .missing ? "exclamationmark.circle.fill" : "questionmark.circle")
+                .foregroundStyle(state == .granted ? .green : state == .missing ? .orange : .secondary)
+            VStack(alignment: .leading) {
+                Text(name)
+                Text(use).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if state != .granted {
+                Button("Request") { request() }
+            }
+            Button("Settings") { if let u = URL(string: url) { NSWorkspace.shared.open(u) } }
+        }
+    }
+}
+
+extension String {
+    func ifEmpty(_ other: String) -> String { isEmpty ? other : self }
+}
