@@ -34,7 +34,11 @@ final class NowPlaying: ObservableObject {
         timer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in self?.poll() }
     }
 
+    /// Keeps the demo track (screenshots and renders), ignoring real players.
+    private var demo = false
+
     func loadDemo() {
+        demo = true; timer?.invalidate(); timer = nil; artwork = nil
         title = "Midnight City"; artist = "M83"; album = "Hurry Up, We're Dreaming"; isPlaying = true
         duration = 244; position = 81; positionDate = Date(); source = "Music"
     }
@@ -44,6 +48,7 @@ final class NowPlaying: ObservableObject {
     }
 
     private func poll() {
+        guard !demo else { return }
         let spotify = running("com.spotify.client"), music = running("com.apple.Music")
         guard spotify || music else {
             if hasTrack { clear() }

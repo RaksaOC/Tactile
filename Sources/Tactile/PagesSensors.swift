@@ -207,6 +207,8 @@ struct ForcePage: View {
                     }
                 }
                 .padding(12)
+                .blur(radius: lab.capturing ? 0 : 12)
+                .opacity(lab.capturing ? 1 : 0.35)
                 touchDots
                 if !lab.capturing {
                     VStack(spacing: 10) {
@@ -216,7 +218,8 @@ struct ForcePage: View {
                         Button("Start capture") { lab.startCapture() }.buttonStyle(.borderedProminent).controlSize(.large)
                     }
                     .padding(24)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
+                    .background(Color(white: 0.13), in: RoundedRectangle(cornerRadius: 16))
+                    .shadow(color: .black.opacity(0.5), radius: 20)
                 }
             }
             .aspectRatio(max(MultitouchMonitor.shared.aspect, 1.2), contentMode: .fit)

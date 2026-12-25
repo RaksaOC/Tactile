@@ -93,7 +93,7 @@ final class NotchController {
     static let shared = NotchController()
 
     let model = NotchModel()
-    private var panel: NSPanel?
+    private(set) var panel: NSPanel?
     private var tracker: Timer?
     private var openWork: DispatchWorkItem?
     private var closeWork: DispatchWorkItem?
@@ -1032,6 +1032,8 @@ struct NetSpeedLabel: View {
             Image(systemName: "arrow.up").foregroundStyle(.blue)
             Text(NetworkLab.rate(net.up)).monospacedDigit()
         }
+        .lineLimit(1)
+        .fixedSize()
         .font(.system(size: 10, weight: .medium, design: .rounded))
         .foregroundStyle(.white.opacity(0.7))
         .onAppear { net.retain() }

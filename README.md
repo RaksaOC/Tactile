@@ -2,6 +2,44 @@
 
 A menu-bar app that turns a MacBook's hardware and sensors into tools. Everything lives in one window (menu bar icon → Open Tactile…, ⌘,) with a page per tool, plus an Overview dashboard of every live sensor.
 
+**[Download the latest DMG](https://github.com/RaksaOC/Tactile/releases/latest)** · Apple Silicon MacBook · macOS 14+
+
+![Overview: every sensor, live](docs/images/overview.png)
+
+### The notch
+![Open notch with now playing and calendar](docs/images/notch-open.png)
+![Notch tools tab: timer, live stats, shortcuts](docs/images/notch-tools.png)
+
+Live activities in the closed notch:
+
+<p>
+  <img src="docs/images/notch-music.png" width="32%" alt="Now playing">
+  <img src="docs/images/notch-airpods.png" width="32%" alt="AirPods connected, with battery levels">
+  <img src="docs/images/notch-charger.png" width="32%" alt="Charger plugged in">
+</p>
+
+### Ports, power and sensors
+![Top-down ports visualizer](docs/images/ports-diagram.png)
+
+<table>
+  <tr>
+    <td><img src="docs/images/power.png" alt="Power & Thermals: charger checker and 48-hour history"><br><sub>Power & Thermals: charger checker, battery and power history</sub></td>
+    <td><img src="docs/images/ports.png" alt="Ports & Cables page with cable inspector"><br><sub>Ports & Cables: what each cable is actually doing</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/motion.png" alt="Motion: spirit level, seismograph, tilt-to-scroll"><br><sub>Motion: spirit level, seismograph, tilt-to-scroll, lid dial</sub></td>
+    <td><img src="docs/images/hinge.png" alt="Hinge: live lid angle and screen fade"><br><sub>Hinge: live lid angle, screen fade, creak, reminders</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/slap.png" alt="Slap: accelerometer trace and actions"><br><sub>Slap: sounds and actions for single, double and triple slaps</sub></td>
+    <td><img src="docs/images/haptics.png" alt="Haptics: Morse, feel the time, metronome"><br><sub>Haptics & Keyboard: Morse, feel-the-time, metronome, backlight effects</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/network.png" alt="Wi-Fi signal, speed and signal walk"><br><sub>Wi‑Fi & Network: signal, speed, signal walk</sub></td>
+    <td></td>
+  </tr>
+</table>
+
 ## Tools
 | Page | What it does |
 |---|---|
@@ -47,6 +85,6 @@ Then grant Accessibility (and any other permission a feature asks for) on the **
     ./scripts/build.sh          # builds, signs, installs ~/Applications/Tactile.app
     ./scripts/make_dmg.sh 1.0.0 # also packages dist/Tactile-1.0.0.dmg
 
-Diagnostics: `--sensortest` (reads every sensor), `--render-all DIR` (offscreen renders), `--probe 10`, `--selftest`.
+Diagnostics: `--sensortest` (reads every sensor), `--screenshots DIR` (the README images), `--render-all DIR` (offscreen renders), `--probe 10`, `--selftest`.
 
 Config: `~/Library/Application Support/Tactile/config.json` (new settings merge over defaults). Power history: `power-history.json` next to it. Alarm photos: `~/Pictures/Tactile Alarm`.

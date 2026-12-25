@@ -463,7 +463,7 @@ struct PortsView: View {
             }
             .animation(.spring(response: 0.5, dampingFraction: 0.78), value: monitor.ports)
         }
-        .frame(minWidth: 1100, minHeight: 640)
+        .frame(minWidth: 900, minHeight: 600)
     }
 
     /// Stack the cards of connected ports in a column on each side, near their ports, without overlapping.

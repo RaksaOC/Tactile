@@ -101,7 +101,7 @@ final class MainModel: ObservableObject {
 final class MainWindow: NSObject, NSWindowDelegate {
     static let shared = MainWindow()
     let model = MainModel()
-    private var window: NSWindow?
+    private(set) var window: NSWindow?
 
     func show(_ page: Page? = nil) {
         if let page { model.page = page }
