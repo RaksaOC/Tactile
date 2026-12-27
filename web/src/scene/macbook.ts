@@ -1,5 +1,6 @@
 // The 14" MacBook Pro from the portfolio's project viewer (deviceStage.js), modelled in three.js by the same author.
 // Sizes are in cm. Here the lid, screen, keys and trackpad are handed out, so the page can move them.
+import type { KeyRow, KeyCap, Legend } from '../models/scene';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
@@ -22,7 +23,7 @@ export function materials() {
 }
 
 // rounded rectangle; `rb` rounds the bottom corners differently (0.001 for nearly square)
-export function roundRect(w, h, r, cx = 0, cy = 0, rb = r) {
+export function roundRect(w: number, h: number, r: number, cx = 0, cy = 0, rb = r) {
   const s = new THREE.Shape();
   const x = cx - w / 2, y = cy - h / 2;
   r = Math.max(r, 0.001);
@@ -40,7 +41,7 @@ export function roundRect(w, h, r, cx = 0, cy = 0, rb = r) {
 }
 
 // a flat rounded rectangle whose UVs run 0..1 across it (for the screens)
-export function panel(w, h, r, rb = r) {
+export function panel(w: number, h: number, r: number, rb = r) {
   const g = new THREE.ShapeGeometry(roundRect(w, h, r, 0, 0, rb), 12);
   const p = g.attributes.position, uv = g.attributes.uv;
   for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / w + 0.5, p.getY(i) / h + 0.5);
@@ -52,13 +53,13 @@ export function panel(w, h, r, rb = r) {
 // legend: c = one centred letter, t/b = shifted symbol over the key's own, bl/br = word in a bottom corner,
 // tl/tr = modifier symbol in a top corner (with b, its name), fn = function key icon + name
 const FN_ICONS = ['☼', '☀', '▤', '⌕', '◉', '☾', '◀◀', '▶‖', '▶▶', '◁', '◁)', '◁))'];
-const KEYS = [
-  [[1.5, { text: 'esc' }], ...FN_ICONS.map((ic, i) => [1, { ic, fn: `F${i + 1}` }]), [1, { touch: true }]],
-  [[1, { t: '~', b: '`' }], ...'1!2@3#4$5%6^7&8*9(0)'.match(/../g).map((p) => [1, { t: p[1], b: p[0] }]),
+const KEYS: KeyRow[] = [
+  [[1.5, { text: 'esc' }], ...FN_ICONS.map((ic, i): KeyRow[number] => [1, { ic, fn: `F${i + 1}` }]), [1, { touch: true }]],
+  [[1, { t: '~', b: '`' }], ...'1!2@3#4$5%6^7&8*9(0)'.match(/../g)!.map((p): KeyRow[number] => [1, { t: p[1], b: p[0] }]),
     [1, { t: '_', b: '-' }], [1, { t: '+', b: '=' }], [1.5, { r: 'del' }]],
-  [[1.5, { l: 'tab' }], ...'QWERTYUIOP'.split('').map((c) => [1, { c }]), [1, { t: '{', b: '[' }], [1, { t: '}', b: ']' }], [1, { t: '|', b: '\\' }]],
-  [[1.8, { l: 'caps', led: true }], ...'ASDFGHJKL'.split('').map((c) => [1, { c }]), [1, { t: ':', b: ';' }], [1, { t: '"', b: "'" }], [1.7, { r: 'ret' }]],
-  [[2.3, { l: 'shift' }], ...'ZXCVBNM'.split('').map((c) => [1, { c }]), [1, { t: '<', b: ',' }], [1, { t: '>', b: '.' }], [1, { t: '?', b: '/' }], [2.2, { r: 'shift' }]],
+  [[1.5, { l: 'tab' }], ...'QWERTYUIOP'.split('').map((c): KeyRow[number] => [1, { c }]), [1, { t: '{', b: '[' }], [1, { t: '}', b: ']' }], [1, { t: '|', b: '\\' }]],
+  [[1.8, { l: 'caps', led: true }], ...'ASDFGHJKL'.split('').map((c): KeyRow[number] => [1, { c }]), [1, { t: ':', b: ';' }], [1, { t: '"', b: "'" }], [1.7, { r: 'ret' }]],
+  [[2.3, { l: 'shift' }], ...'ZXCVBNM'.split('').map((c): KeyRow[number] => [1, { c }]), [1, { t: '<', b: ',' }], [1, { t: '>', b: '.' }], [1, { t: '?', b: '/' }], [2.2, { r: 'shift' }]],
   [[1, { globe: true }], [1, { sign: '⌃', word: 'control' }], [1, { sign: '⌥', word: 'option' }], [1.25, { sign: '⌘', word: 'command' }],
     [5, {}], [1.25, { sign: '⌘', word: 'command', end: true }], [1, { sign: '⌥', word: 'option', end: true }], [3, { arrows: true }]],
 ];
@@ -67,7 +68,7 @@ const KB_W = 14.5 * U + PAD * 2 - GAP, KB_D = FN_PITCH + 5 * U + PAD * 2 - GAP;
 
 // every key cap: centre (x, z from the top-left of the keyboard well), size and legend
 function keyCaps() {
-  const caps = [];
+  const caps: KeyCap[] = [];
   let z = PAD;
   KEYS.forEach((row, r) => {
     const pitch = r === 0 ? FN_PITCH : U, d = pitch - GAP;
@@ -90,7 +91,7 @@ function keyCaps() {
 }
 
 // the signs on the keys, each on a 24 square
-const SIGN = {
+const SIGN: Record<string, string> = {
   tab: 'M2 12h16.500M12 5.500L18.500 12 12 18.500M21.500 5.500v13', shift: 'M12 3.500L3.500 12.500H8V20h8v-7.500h4.500z', caps: 'M12 2L3.500 10.500H8V16h8v-5.500h4.500zM8 19h8v3H8z', ret: 'M20.500 5.500v5a3 3 0 0 1-3 3H4M8.500 8.500l-5 5 5 5', del: 'M8 5.500h14v13H8L2 12zM12 9l6 6M18 9l-6 6',
   dim: 'M12 8.700a3.300 3.300 0 1 0 .01 0zM12 3.500v.6M12 19.900v.6M3.500 12h.6M19.900 12h.6M6 6l.4.4M17.600 17.600l.4.4M18 6l-.4.4M6.400 17.600l-.4.4', bright: 'M12 8a4 4 0 1 0 .01 0zM12 2v2.500M12 19.500V22M2 12h2.500M19.500 12H22M5 5l1.700 1.700M17.300 17.300L19 19M19 5l-1.700 1.700M6.700 17.300L5 19',
   mission: 'M2 5h9v6H2zM2 14h9v5H2zM14.500 5H22v14h-7.500z', search: 'M10 3.500a6.500 6.500 0 1 0 .01 0zM15 15l6 6', mic: 'M12 2.500a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0v-6a3 3 0 0 1 3-3zM5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V22M8.500 22h7', moon: 'M9 3.500A9 9 0 1 0 20.500 15 8 8 0 0 1 9 3.500z',
@@ -98,41 +99,41 @@ const SIGN = {
 };
 const FSIGN = ['dim', 'bright', 'mission', 'search', 'mic', 'moon', 'rew', 'play', 'ff', 'mute', 'low', 'loud'];
 // the legends, white on transparent, drawn to lie on the key tops. Places and sizes are measured from a real keyboard
-function legendTexture(caps) {
+function legendTexture(caps: KeyCap[]) {
   const k = 80; // px per cm
   const c = document.createElement('canvas');
   c.width = Math.round(KB_W * k);
   c.height = Math.round(KB_D * k);
   const x = c.getContext('2d');
-  x.fillStyle = x.strokeStyle = '#fff'; x.textBaseline = 'middle'; x.lineJoin = x.lineCap = 'round';
-  const text = (s, a, b, px, wt = 500, al = 'center') => { x.font = `${wt} ${px}px -apple-system, "SF Pro Text", "Helvetica Neue", Arial, sans-serif`; x.textAlign = al; x.fillText(s, a, b); };
-  const sign = (n, a, b, z = 34, w = 2) => { x.save(); x.translate(a - z / 2, b - z / 2); x.scale(z / 24, z / 24); x.lineWidth = w; x.stroke(new Path2D(SIGN[n])); x.restore(); };
+  x!.fillStyle = x!.strokeStyle = '#fff'; x!.textBaseline = 'middle'; x!.lineJoin = x!.lineCap = 'round';
+  const text = (s: string, a: number, b: number, px: number, wt = 500, al: CanvasTextAlign = 'center') => { x!.font = `${wt} ${px}px -apple-system, "SF Pro Text", "Helvetica Neue", Arial, sans-serif`; x!.textAlign = al; x!.fillText(s, a, b); };
+  const sign = (n: string, a: number, b: number, z = 34, w = 2) => { x!.save(); x!.translate(a - z / 2, b - z / 2); x!.scale(z / 24, z / 24); x!.lineWidth = w; x!.stroke(new Path2D(SIGN[n])); x!.restore(); };
   let f = 0;
   for (const { x: cx0, z: cz0, w, d, lg } of caps) {
     const cx = cx0 * k, cy = cz0 * k, hw = (w * k) / 2, hd = (d * k) / 2, L = cx - hw + 13, R = cx + hw - 13;
-    if (lg.c && lg.small) { const [ux, uy] = { '◀': [-1, 0], '▲': [0, -1], '▼': [0, 1], '▶': [1, 0] }[lg.c], q = 9; x.beginPath(); x.moveTo(cx + ux * q, cy + uy * q); x.lineTo(cx - ux * q + uy * q, cy - uy * q + ux * q); x.lineTo(cx - ux * q - uy * q, cy - uy * q - ux * q); x.fill(); }
+    if (lg.c && lg.small) { const [ux, uy] = ({ '◀': [-1, 0], '▲': [0, -1], '▼': [0, 1], '▶': [1, 0] } as Record<string, number[]>)[lg.c], q = 9; x!.beginPath(); x!.moveTo(cx + ux * q, cy + uy * q); x!.lineTo(cx - ux * q + uy * q, cy - uy * q + ux * q); x!.lineTo(cx - ux * q - uy * q, cy - uy * q - ux * q); x!.fill(); }
     else if (lg.c) text(lg.c, cx, cy + 2, 43, 400);
-    if (lg.t) { const num = /[0-9`]/.test(lg.b); text(lg.t, cx, cy - (num ? 32 : 28), num ? 31 : 35, 480); text(lg.b, cx, cy + (num ? 20 : 26), num ? 41 : 35, 450); }
-    if (lg.word) { text(lg.word, cx, cy + 33, 33, 560); const half = x.measureText(lg.word).width / 2; // the sign stands over the word's outer end
-      const z = 38, a = lg.end ? cx + half - z / 2 : cx - half + z / 2; x.lineWidth = 2.6; x.save(); x.translate(a, cy - 32); x.scale(1.36, 1.36); x.translate(-a, 32 - cy);
-      if (lg.sign === '⌃') { x.beginPath(); x.moveTo(a - 10, cy - 27); x.lineTo(a, cy - 38); x.lineTo(a + 10, cy - 27); x.stroke(); }
-      else if (lg.sign === '⌥') { x.beginPath(); x.moveTo(a - 14, cy - 43); x.lineTo(a - 5, cy - 43); x.lineTo(a + 5, cy - 22); x.lineTo(a + 14, cy - 22); x.moveTo(a + 4, cy - 43); x.lineTo(a + 14, cy - 43); x.stroke(); }
-      else { const s = 5, o = 13, b = cy - 32; x.beginPath(); x.rect(a - s, b - s, s * 2, s * 2); for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const r = (o - s) / 2; x.moveTo(a + i * s, b + j * s); x.lineTo(a + i * s, b + j * (s + r)); x.arc(a + i * (s + r), b + j * (s + r), r, i < 0 ? 0 : Math.PI, (i < 0 ? 0 : Math.PI) + i * j * -1.5 * Math.PI * -1, i * j > 0 ? false : true); x.lineTo(a + i * s, b + j * s); } x.stroke(); } x.restore(); }
+    if (lg.t) { const num = /[0-9`]/.test(lg.b!); text(lg.t, cx, cy - (num ? 32 : 28), num ? 31 : 35, 480); text(lg.b!, cx, cy + (num ? 20 : 26), num ? 41 : 35, 450); }
+    if (lg.word) { text(lg.word, cx, cy + 33, 33, 560); const half = x!.measureText(lg.word).width / 2; // the sign stands over the word's outer end
+      const z = 38, a = lg.end ? cx + half - z / 2 : cx - half + z / 2; x!.lineWidth = 2.6; x!.save(); x!.translate(a, cy - 32); x!.scale(1.36, 1.36); x!.translate(-a, 32 - cy);
+      if (lg.sign === '⌃') { x!.beginPath(); x!.moveTo(a - 10, cy - 27); x!.lineTo(a, cy - 38); x!.lineTo(a + 10, cy - 27); x!.stroke(); }
+      else if (lg.sign === '⌥') { x!.beginPath(); x!.moveTo(a - 14, cy - 43); x!.lineTo(a - 5, cy - 43); x!.lineTo(a + 5, cy - 22); x!.lineTo(a + 14, cy - 22); x!.moveTo(a + 4, cy - 43); x!.lineTo(a + 14, cy - 43); x!.stroke(); }
+      else { const s = 5, o = 13, b = cy - 32; x!.beginPath(); x!.rect(a - s, b - s, s * 2, s * 2); for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const r = (o - s) / 2; x!.moveTo(a + i * s, b + j * s); x!.lineTo(a + i * s, b + j * (s + r)); x!.arc(a + i * (s + r), b + j * (s + r), r, i < 0 ? 0 : Math.PI, (i < 0 ? 0 : Math.PI) + i * j * -1.5 * Math.PI * -1, i * j > 0 ? false : true); x!.lineTo(a + i * s, b + j * s); } x!.stroke(); } x!.restore(); }
     if (lg.text) text(lg.text, L, cy + 31, 34, 560, 'left');
     if (lg.l) sign(lg.l, L + 20, cy + 28, 43, 2.1);
     if (lg.r) sign(lg.r, R - 20, cy + 28, 43, 2.1);
-    if (lg.led) { x.beginPath(); x.arc(L + 5, cy - 34, 5, 0, 7); x.fill(); }
+    if (lg.led) { x!.beginPath(); x!.arc(L + 5, cy - 34, 5, 0, 7); x!.fill(); }
     if (lg.fn) { sign(FSIGN[f++], cx, cy - 22, 48, 2); text(lg.fn, cx, cy + 33, 26, 650); }
     if (lg.globe) {
-      const gx = cx - 34, gy = cy + 30, r = 18; text('fn', cx + 27, cy + 32, 34, 560); x.lineWidth = 2.2;
-      x.beginPath(); x.arc(gx, gy, r, 0, Math.PI * 2); x.stroke();
-      x.beginPath(); x.ellipse(gx, gy, r * 0.45, r, 0, 0, Math.PI * 2); x.moveTo(gx - r, gy); x.lineTo(gx + r, gy); x.moveTo(gx, gy - r); x.lineTo(gx, gy + r); x.moveTo(gx - 13, gy - 7); x.lineTo(gx + 13, gy - 7); x.moveTo(gx - 13, gy + 7); x.lineTo(gx + 13, gy + 7); x.stroke();
+      const gx = cx - 34, gy = cy + 30, r = 18; text('fn', cx + 27, cy + 32, 34, 560); x!.lineWidth = 2.2;
+      x!.beginPath(); x!.arc(gx, gy, r, 0, Math.PI * 2); x!.stroke();
+      x!.beginPath(); x!.ellipse(gx, gy, r * 0.45, r, 0, 0, Math.PI * 2); x!.moveTo(gx - r, gy); x!.lineTo(gx + r, gy); x!.moveTo(gx, gy - r); x!.lineTo(gx, gy + r); x!.moveTo(gx - 13, gy - 7); x!.lineTo(gx + 13, gy - 7); x!.moveTo(gx - 13, gy + 7); x!.lineTo(gx + 13, gy + 7); x!.stroke();
     }
     if (lg.touch) {
-      x.lineWidth = 2;
-      x.globalAlpha = 0.35;
-      x.beginPath(); x.arc(cx, cy, Math.min(hw, hd) - 0.12 * k, 0, Math.PI * 2); x.stroke();
-      x.globalAlpha = 1;
+      x!.lineWidth = 2;
+      x!.globalAlpha = 0.35;
+      x!.beginPath(); x!.arc(cx, cy, Math.min(hw, hd) - 0.12 * k, 0, Math.PI * 2); x!.stroke();
+      x!.globalAlpha = 1;
     }
   }
   const tex = new THREE.CanvasTexture(c);
@@ -142,18 +143,18 @@ function legendTexture(caps) {
 }
 
 // speaker grille: rows of tiny holes
-function grilleTexture(w, h) {
+function grilleTexture(w: number, h: number) {
   const c = document.createElement('canvas');
   c.width = Math.round(w / 0.125) * 8;
   c.height = Math.round(h / 0.125) * 8;
   const x = c.getContext('2d');
-  x.fillStyle = '#000';
-  for (let j = 4; j < c.height; j += 8) for (let i = 4; i < c.width - 2; i += 8) { x.beginPath(); x.arc(i, j, 2, 0, Math.PI * 2); x.fill(); }
+  x!.fillStyle = '#000';
+  for (let j = 4; j < c.height; j += 8) for (let i = 4; i < c.width - 2; i += 8) { x!.beginPath(); x!.arc(i, j, 2, 0, Math.PI * 2); x!.fill(); }
   const t = new THREE.CanvasTexture(c); t.anisotropy = 16; return t;
 }
 
 // a flat-sided slab with crisp edges: a rounded outline (corners rTop / rBot) pushed out by `depth`
-export function slab(w, h, rTop, rBot, depth, bevel = 0.045, hole = null) {
+export function slab(w: number, h: number, rTop: number, rBot: number, depth: number, bevel = 0.045, hole: THREE.Path | null = null) {
   const s = roundRect(w - bevel * 2, h - bevel * 2, rTop - bevel, 0, 0, rBot - bevel); if (hole) s.holes.push(hole);
   const g = new THREE.ExtrudeGeometry(s, {
     depth: depth - bevel * 2, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 3, curveSegments: 20,
@@ -169,7 +170,7 @@ export const CODES = ('Escape F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 Power Backq
 
 // Tactile's mark: a T, with the fingertip that dents it and the wave it sends out. Drawn on a 512 square, centred on the mark.
 function logo() {
-  const X = (x) => x - 276, Y = (y) => 268 - y, P = Math.PI, q = new THREE.Shape(), cx = X(362), cy = Y(172), r = 36;
+  const X = (x: number) => x - 276, Y = (y: number) => 268 - y, P = Math.PI, q = new THREE.Shape(), cx = X(362), cy = Y(172), r = 36;
   q.moveTo(X(116), Y(116)); q.lineTo(X(310.6), Y(116)); q.absarc(cx, cy, 76, Math.atan2(56, -51.4), Math.atan2(-62, -44) + 2 * P, false);
   q.lineTo(X(318), Y(384)); q.absarc(X(282), Y(384), r, 0, -P / 2, true); q.lineTo(X(230), Y(420)); q.absarc(X(230), Y(384), r, -P / 2, -P, true); q.lineTo(X(194), Y(232)); q.lineTo(X(116), Y(232)); q.absarc(X(116), Y(196), r, -P / 2, -P, true); q.lineTo(X(80), Y(152)); q.absarc(X(116), Y(152), r, P, P / 2, true);
   const dot = new THREE.Shape(); dot.absarc(cx, cy, 52, 0, 2 * P, false);
@@ -177,7 +178,7 @@ function logo() {
   return [q, dot, w];
 }
 
-export function macbook(m, screenMat) {
+export function macbook(m: { alu: THREE.MeshPhysicalMaterial; well: THREE.MeshStandardMaterial; pad: THREE.MeshPhysicalMaterial; key: THREE.MeshStandardMaterial; hinge: THREE.MeshStandardMaterial; glass: THREE.MeshPhysicalMaterial; lens: THREE.MeshStandardMaterial; port: THREE.MeshStandardMaterial; mirror: THREE.MeshStandardMaterial; cut: THREE.MeshStandardMaterial; feet: THREE.MeshStandardMaterial }, screenMat: THREE.MeshBasicMaterial) {
   const { W, D, T, LH, SW, SH, CHIN } = MAC;
   const g = new THREE.Group();
 
@@ -190,7 +191,7 @@ export function macbook(m, screenMat) {
   const base = new THREE.Mesh(baseGeo, m.alu);
   g.add(base);
   // ports: MagSafe, two Thunderbolt and the headphone jack on the left; HDMI, Thunderbolt and SD on the right
-  const port = (side, z, len, hgt, y = T * 0.5) => {
+  const port = (side: number, z: number, len: number, hgt: number, y = T * 0.5) => {
     const p = new THREE.Mesh(new RoundedBoxGeometry(0.04, hgt, len, 2, Math.min(hgt, len) * 0.45), m.port);
     p.position.set(side * (W / 2 + 0.003), y, z);
     g.add(p);
@@ -234,7 +235,7 @@ export function macbook(m, screenMat) {
   });
   g.add(keys);
   // one small plane for each legend, so it goes down with its key
-  const lp = new Float32Array(caps.length * 12), lu = new Float32Array(caps.length * 8), li = [];
+  const lp = new Float32Array(caps.length * 12), lu = new Float32Array(caps.length * 8), li: number[] = [];
   caps.forEach((cp, i) => {
     [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b], j) => { const px = cp.x + (a * cp.w) / 2, pz = cp.z + (b * cp.d) / 2; lp.set([px - KB_W / 2, top + KEY_H, wellZ - KB_D / 2 + pz], i * 12 + j * 3); lu.set([px / KB_W, 1 - pz / KB_D], i * 8 + j * 2); });
     li.push(i * 4, i * 4 + 2, i * 4 + 1, i * 4, i * 4 + 3, i * 4 + 2);
@@ -299,9 +300,9 @@ export function macbook(m, screenMat) {
   mark.scale.setScalar(0.0135); mark.rotation.y = Math.PI; mark.position.set(0, D / 2 - 0.45, -0.492); const cutIn = new THREE.Mesh(mark.geometry, m.port); cutIn.scale.copy(mark.scale); cutIn.rotation.copy(mark.rotation); cutIn.position.set(0.025, mark.position.y + 0.05, -0.489); lid.add(mark, cutIn);
   const press = new Float32Array(caps.length), dummy = new THREE.Object3D();
   /** a key goes down by v, from 0 to 1 */
-  const setKey = (i, v) => { if (press[i] === v) return; press[i] = v; const cp = caps[i], dy = -v * TRAVEL; dummy.position.set(cp.x - KB_W / 2, T + KEY_Y + dy, wellZ - KB_D / 2 + cp.z); dummy.scale.set(cp.w * (1 - v * 0.05), 1, cp.d * (1 - v * 0.05)); dummy.updateMatrix(); keys.setMatrixAt(i, dummy.matrix); keys.instanceMatrix.needsUpdate = true; for (let j = 0; j < 4; j++) lp[i * 12 + j * 3 + 1] = top + KEY_H + dy; lg.attributes.position.needsUpdate = true; };
+  const setKey = (i: number, v: number) => { if (press[i] === v) return; press[i] = v; const cp = caps[i], dy = -v * TRAVEL; dummy.position.set(cp.x - KB_W / 2, T + KEY_Y + dy, wellZ - KB_D / 2 + cp.z); dummy.scale.set(cp.w * (1 - v * 0.05), 1, cp.d * (1 - v * 0.05)); dummy.updateMatrix(); keys.setMatrixAt(i, dummy.matrix); keys.instanceMatrix.needsUpdate = true; for (let j = 0; j < 4; j++) lp[i * 12 + j * 3 + 1] = top + KEY_H + dy; lg.attributes.position.needsUpdate = true; };
   /** which key is at a point of the keyboard, in the Mac's own cm */
-  const keyAt = (x, z) => caps.findIndex((cp) => Math.abs(x - cp.x + KB_W / 2) < cp.w / 2 + 0.1 && Math.abs(z - wellZ + KB_D / 2 - cp.z) < cp.d / 2 + 0.1);
+  const keyAt = (x: number, z: number) => caps.findIndex((cp) => Math.abs(x - cp.x + KB_W / 2) < cp.w / 2 + 0.1 && Math.abs(z - wellZ + KB_D / 2 - cp.z) < cp.d / 2 + 0.1);
   Object.assign(g.userData, { well, setKey, keyAt,  lid, screen, pad, keys, caps, padZ, padY: top + 0.015, padW: 15, padD: 8.5 });
   return g;
 }

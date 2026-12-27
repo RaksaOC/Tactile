@@ -160,7 +160,25 @@ Tactile's look is **glass over aluminium**: machined surfaces, clear glass with 
 3. **Yours, and only yours.** No accounts and no analytics. What Tactile reads stays on your Mac; the only thing it fetches is album artwork, while Spotify is playing.
 4. **Always reversible.** Every switch turns off cleanly and puts macOS back exactly how it was.
 
-The website's sources are in `web/` (three.js, Lenis; `npm install && npm run build`), built into `site/` and served at [tactile.chanraksa.com](https://tactile.chanraksa.com).
+The website's sources are in `web/` (TypeScript, three.js, Lenis; `npm install && npm run build`, which checks the types first), built into `site/` and served at [tactile.chanraksa.com](https://tactile.chanraksa.com).
+
+## How the code is laid out
+```
+Sources/Tactile/
+  App/        start-up, the main window, the menu bar, onboarding, settings
+  Models/     the saved settings and the shapes that can be drawn
+  Services/   what talks to the Mac: sensors, multitouch, sound, light, keys, now playing
+  Features/   one folder per area: Trackpad, Lid, Desk, Notch, Storage, Devices, Widgets
+  UI/         the look they all share, and the panels that float over the desktop
+  Testing/    the self-test and the screenshot tools
+Sources/TactileKit      shared by the app and its widgets
+Sources/TactileWidgets  the widgets on the Mac's desktop
+web/src/
+  models/     the types everything else is written against
+  scene/      the 3D stage, the MacBook and what its screen shows
+  content/    the film, the 24 tools, the notch
+  audio/      every sound, made in the browser
+```
 
 ## Contributing
 `main` is protected: changes arrive through a pull request with one approval, and it can't be force-pushed or deleted. Branch off, open a pull request into `main`, and say how you checked it on a real MacBook.
