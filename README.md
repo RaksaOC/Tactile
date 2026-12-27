@@ -18,6 +18,22 @@ Live activities in the closed notch:
   <img src="docs/images/notch-charger.png" width="32%" alt="Charger plugged in">
 </p>
 
+### Utilities
+<table>
+  <tr>
+    <td><img src="docs/images/clipboard-popup.png" alt="Clipboard popup with text, image and file items"><br><sub>Clipboard popup (⇧⌘V): text, images and files</sub></td>
+    <td><img src="docs/images/clipboard.png" alt="Clipboard settings and history"><br><sub>Clipboard history and settings</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/mouse.png" alt="Mouse & Scroll settings"><br><sub>Mouse & Scroll: per-device scrolling, pointer, buttons</sub></td>
+    <td><img src="docs/images/menuBar.png" alt="Menu bar stats and icon hider"><br><sub>Menu Bar: system stats and tidy icons</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/tweaks.png" alt="Animation speed-ups and gesture haptics"><br><sub>Animations & Gestures: speed-ups and gesture haptics</sub></td>
+    <td></td>
+  </tr>
+</table>
+
 ### Ports, power and sensors
 ![Top-down ports visualizer](docs/images/ports-diagram.png)
 
@@ -46,6 +62,9 @@ Live activities in the closed notch:
 | Control Pad | Hold Right ⌥: the trackpad becomes edge sliders, buttons and drawn shapes |
 | Mouse & Scroll | Reverse the mouse wheel and trackpad separately, linear or smooth wheel scrolling, modifier keys while scrolling (sideways, slow, fast, zoom), pointer acceleration off or custom, back/forward buttons in every app, middle-button drag scrolling, button actions, double-click filter, per-app exceptions |
 | Notch | Dynamic-Island notch: music, HUDs, charger/ports/Bluetooth (with AirPods battery) activities, alarm & metronome status, disk LED, shelf, mirror, calendar, stats |
+| Clipboard | History of the text, images and files you copy. Press ⇧⌘V for a searchable popup by the pointer: ↩ pastes, ⌘1–9 quick-paste, pin and delete. Passwords marked private by password managers are skipped |
+| Menu Bar | System stats in the menu bar (CPU with mini graph, GPU, memory, network, temperature, fans, power, disk) with detail menus and top processes; hide menu bar icons behind an arrow |
+| Animations & Gestures | Thirteen one-switch speed-ups (Mission Control, Dock, window, sheet, Quick Look, Finder animations, drag windows with ⌃⌘, key repeat), plus trackpad haptics for Mission Control, App Exposé, Spaces, pinch, spread and scroll ticks |
 | Awake & Lid | Closed-lid mode: shut the lid and keep working on an external display, on battery or power, with no interruption when the charger is plugged in or out. Keep-awake sessions (timed, or while an app runs or a display is connected). Fail-safes: battery limit, heat, sleep when the lid is shut with no display, and a watchdog if the app dies |
 | Slap | Slap the Mac for sounds; single/double/triple slap actions |
 | Knock Codes | Gentle knock patterns ("2 1", "3 1"…) run actions |
@@ -89,6 +108,6 @@ Then grant Accessibility (and any other permission a feature asks for) on the **
     ./scripts/build.sh          # builds, signs, installs ~/Applications/Tactile.app
     ./scripts/make_dmg.sh 1.0.0 # also packages dist/Tactile-1.0.0.dmg
 
-Diagnostics: `--sensortest` (reads every sensor), `--awaketest` (closed-lid mode checks), `--mousetest` (scroll handling checks), `--screenshots DIR` (the README images), `--render-all DIR` (offscreen renders), `--probe 10`, `--selftest`.
+Diagnostics: `--sensortest` (reads every sensor), `--awaketest` (closed-lid mode checks), `--mousetest` (scroll handling checks), `--utilitytest DIR` (clipboard, stats and tweaks checks), `--screenshots DIR` (the README images), `--render-all DIR` (offscreen renders), `--probe 10`, `--selftest`.
 
 Config: `~/Library/Application Support/Tactile/config.json` (new settings merge over defaults). Power history: `power-history.json` next to it. Alarm photos: `~/Pictures/Tactile Alarm`.

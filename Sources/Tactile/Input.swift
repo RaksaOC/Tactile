@@ -25,6 +25,9 @@ final class MultitouchMonitor {
     /// Read from the multitouch thread; a plain flag is fine for this purpose.
     var listening = false
     var labListening = false
+    /// Frames for gesture haptics.
+    var onGestureFrame: (([PadTouch]) -> Void)?
+    var gestureListening = false
     var builtInOnly = false
     private(set) var deviceCount: Int32 = 0
     private(set) var aspect: CGFloat = 1.6
@@ -42,7 +45,7 @@ final class MultitouchMonitor {
     func stop() { hp_mt_stop() }
 
     private func receive(_ ptr: UnsafePointer<HPTouch>?, _ count: Int32, _ device: Int32, _ builtIn: Bool) {
-        guard listening || labListening, !(builtInOnly && !builtIn) else { return }
+        guard listening || labListening || gestureListening, !(builtInOnly && !builtIn) else { return }
         var out: [PadTouch] = []
         if let ptr, count > 0 {
             out.reserveCapacity(Int(count))
@@ -64,6 +67,7 @@ final class MultitouchMonitor {
         let all = perDevice.values.flatMap { $0 }
         if listening { onFrame?(all) }
         if labListening { onLabFrame?(all) }
+        if gestureListening { onGestureFrame?(all) }
     }
 
     func resetFrames() { perDevice.removeAll() }

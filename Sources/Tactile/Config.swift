@@ -546,6 +546,9 @@ struct Config: Codable, Equatable {
     var disks = DiskConfig()
     var awake = AwakeConfig()
     var mouse = MouseConfig()
+    var clipboard = ClipboardConfig()
+    var menuBar = MenuBarConfig()
+    var gestures = GestureHapticsConfig()
 
     static let defaultButtons: [PadAction] = [
         PadAction(.playPause), PadAction(.missionControl), PadAction(.screenshot),

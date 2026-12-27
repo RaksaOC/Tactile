@@ -256,6 +256,7 @@ enum Haptics {
     /// Pulses used by the haptic tools; these ignore the control pad's haptics setting.
     static func weak() { fire(id: 2, fallback: .alignment, force: true) }
     static func strong() { fire(id: 6, fallback: .levelChange, force: true) }
+    static func medium() { fire(id: 4, fallback: .generic, force: true) }
 
     private static func fire(id: Int32, fallback: NSHapticFeedbackManager.FeedbackPattern, force: Bool = false) {
         guard force || ConfigStore.shared.config.haptics else { return }

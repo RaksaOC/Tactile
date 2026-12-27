@@ -201,6 +201,56 @@ if CommandLine.arguments.contains("--mousetest") {
     exit(0)
 }
 
+if let i = CommandLine.arguments.firstIndex(of: "--utilitytest"), i + 1 < CommandLine.arguments.count {
+    let dir = URL(fileURLWithPath: CommandLine.arguments[i + 1])
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    // Clipboard capture on a private pasteboard (the real clipboard is untouched).
+    let h = ClipboardHistory.shared
+    let pb = NSPasteboard(name: NSPasteboard.Name("TactileSelfTest"))
+    h.pasteboard = pb
+    h.poll()
+    let before = h.items.count
+    func step(_ label: String, _ write: () -> Void) {
+        pb.clearContents(); write(); h.poll()
+        let top = h.items.first
+        print("clipboard \(label): kind=\(top?.kind.rawValue ?? "nil") title=\(top?.title ?? "")")
+    }
+    step("text") { pb.setString("Tactile self-test text", forType: .string) }
+    step("image") {
+        let img = NSImage(size: NSSize(width: 40, height: 30), flipped: false) { r in NSColor.systemPink.setFill(); r.fill(); return true }
+        pb.writeObjects([img])
+    }
+    step("files") { pb.writeObjects([URL(fileURLWithPath: "/Applications/Safari.app") as NSURL, URL(fileURLWithPath: "/etc/hosts") as NSURL]) }
+    step("same text again") { pb.setString("Tactile self-test text", forType: .string) }
+    step("password (concealed)") {
+        pb.declareTypes([.string, NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")], owner: nil)
+        pb.setString("hunter2", forType: .string)
+    }
+    print("clipboard added:", h.items.count - before, "(expected 3: text deduped, password skipped)")
+    for item in h.items.prefix(h.items.count - before) { h.delete(item) }
+    // Menu bar stats
+    let s = StatsSampler.shared
+    s.retain(); usleep(1_100_000); s.sampleNow(); s.release()
+    print(String(format: "stats: cpu %.0f%% cores %d gpu %.0f%% mem %@ / %@ swap %@ soc %.0f°C", s.cpu * 100, s.cores.count, s.gpu * 100,
+                 StatsSampler.bytes(s.memUsed), StatsSampler.bytes(s.memTotal), StatsSampler.bytes(s.swapUsed), s.thermal.soc))
+    s.retainProcesses(); usleep(600_000); s.retainProcesses(); s.releaseProcesses(); s.releaseProcesses()
+    print("top cpu:", s.topCPU.prefix(3).map { "\($0.name) \(String(format: "%.1f%%", $0.cpu * 100))" }.joined(separator: ", "))
+    print("top mem:", s.topMemory.prefix(3).map { "\($0.name) \(StatsSampler.bytes($0.memory))" }.joined(separator: ", "))
+    for (name, img) in [("cpu", MenuBarController.render(label: "CPU", value: "12%", history: s.cpuHistory, twoLineValue: false)),
+                        ("net", MenuBarController.render(label: "↑ 12K", value: "↓ 1.2M", history: nil, twoLineValue: true))] {
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(img.size.width * 4), pixelsHigh: 88, bitsPerSample: 8, samplesPerPixel: 4,
+                                   hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        NSColor.white.setFill(); NSRect(x: 0, y: 0, width: rep.pixelsWide, height: 88).fill()
+        img.draw(in: NSRect(x: 0, y: 0, width: rep.pixelsWide, height: 88))
+        NSGraphicsContext.restoreGraphicsState()
+        try? rep.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("menubar-\(name).png"))
+    }
+    print("tweaks on:", TweakStore.shared.enabled.sorted())
+    exit(0)
+}
+
 if CommandLine.arguments.contains("--selftest") { exit(SelfTest.run()) }
 
 let app = NSApplication.shared

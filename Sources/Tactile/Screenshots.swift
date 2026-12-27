@@ -3,13 +3,14 @@ import AppKit
 /// `--screenshots DIR`: runs the app normally, then opens the main window on
 /// each page and saves what it draws. Used for the README images.
 enum Screenshotter {
-    static let pages: [Page] = [.overview, .mouse, .awake, .ports, .power, .motion, .hinge, .slap, .haptics, .network]
+    static let pages: [Page] = [.overview, .mouse, .clipboard, .menuBar, .tweaks, .awake, .ports, .power, .motion, .hinge, .slap, .haptics, .network]
 
     static func runIfRequested() {
         guard let i = CommandLine.arguments.firstIndex(of: "--screenshots"), i + 1 < CommandLine.arguments.count else { return }
         let dir = URL(fileURLWithPath: CommandLine.arguments[i + 1])
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         NowPlaying.shared.loadDemo()
+        ClipboardHistory.shared.loadDemo()
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { step(0, dir) }
     }
 
@@ -35,7 +36,15 @@ enum Screenshotter {
             ("notch-open", { m.activity = nil; m.tab = .home; m.state = .open }),
             ("notch-tools", { m.tab = .tools; m.state = .open }),
         ]
-        guard n < shots.count, let panel = NotchController.shared.panel else { exit(0) }
+        guard n < shots.count, let panel = NotchController.shared.panel else {
+            ClipboardPanel.shared.show()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                if let p = NSApp.windows.first(where: { $0 is NSPanel && $0.isVisible && $0.frame.width == 440 }) { save(p, dir.appendingPathComponent("clipboard-popup.png")) }
+                ClipboardHistory.shared.removeDemoFiles()
+                exit(0)
+            }
+            return
+        }
         NowPlaying.shared.loadDemo()
         shots[n].1()
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {

@@ -78,6 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         PowerLab.shared.save()
         AwakeController.shared.shutdown()
         MouseController.shared.shutdown()
+        ClipboardHistory.shared.saveNow()
     }
 
     // MARK: Hardware features
@@ -108,6 +109,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         DiskMonitor.shared.start()
         AwakeController.shared.start()
         MouseController.shared.start()
+        ClipboardHistory.shared.start()
+        MenuBarController.shared.start()
+        GestureHaptics.shared.start()
         AwakeController.shared.$engaged.combineLatest(AwakeController.shared.$session.map { $0 != nil })
             .removeDuplicates { $0 == $1 }.receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.updateStatusIcon() }.store(in: &cancellables)
@@ -279,6 +283,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             sleep.target = self
             menu.addItem(sleep)
         }
+        if c.clipboard.enabled {
+            let clip = NSMenuItem(title: "Clipboard", action: nil, keyEquivalent: "")
+            let clipMenu = NSMenu()
+            let open = NSMenuItem(title: "Open Clipboard History (\(c.clipboard.hotKey.label))", action: #selector(openClipboard), keyEquivalent: "")
+            open.target = self
+            clipMenu.addItem(open)
+            clipMenu.addItem(.separator())
+            for item in ClipboardHistory.shared.sorted().prefix(10) {
+                let t = item.title
+                let mi = NSMenuItem(title: t.count > 50 ? String(t.prefix(50)) + "…" : t, action: #selector(copyClip(_:)), keyEquivalent: "")
+                mi.representedObject = item.id.uuidString
+                mi.image = NSImage(systemSymbolName: item.pinned ? "pin.fill" : item.symbol, accessibilityDescription: nil)
+                mi.target = self
+                clipMenu.addItem(mi)
+            }
+            clip.submenu = clipMenu
+            menu.addItem(clip)
+        }
         menu.addItem(.separator())
         let ports = NSMenuItem(title: "Ports Visualizer…", action: #selector(showPorts), keyEquivalent: "p")
         ports.target = self
@@ -325,6 +347,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if item.tag < 0 { AwakeController.shared.stopSession() } else { AwakeController.shared.startSession(minutes: item.tag == 0 ? nil : item.tag) }
     }
     @objc private func sleepNow() { AwakeController.shared.sleepNow() }
+    @objc private func openClipboard() { DispatchQueue.main.async { ClipboardPanel.shared.show() } }
+    @objc private func copyClip(_ item: NSMenuItem) {
+        guard let id = item.representedObject as? String, let clip = ClipboardHistory.shared.items.first(where: { $0.id.uuidString == id }) else { return }
+        ClipboardHistory.shared.copy(clip)
+    }
     @objc private func feelTime() { HapticMorse.shared.tellTime() }
     @objc private func grantAccess() { Permissions.openAccessibilitySettings(); startTapOrWaitForPermission() }
     @objc private func reloadConfig() { store.reload() }
