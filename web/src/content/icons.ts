@@ -1,6 +1,7 @@
 // The 24 tools: the word it shows, a short line, the tile's colour, the drawing.
+import type { Tool } from '../models/content';
 const T='#ff5a1f',A='#f59a00',S='#2a9df0',K='#26292c',G='#7d868d',R='#e8321c';
-export const TOOLS=[
+export const TOOLS: Tool[]=[
 ['TOUCH','Your trackpad is a control pad',T,'M4 5h16v14H4zM9 5v14M15 5v14M4 12h16'],
 ['NOTCH','It finally does something',K,'M3 5h18v14H3zM8 5v3.500h8V5'],
 ['SLAP','Slap it. Things happen',R,'M7 12V6.500a1.500 1.500 0 0 1 3 0V11M10 10V4.500a1.500 1.500 0 0 1 3 0V11M13 10V6a1.500 1.500 0 0 1 3 0v6M16 10a1.500 1.500 0 0 1 3 0v4a6 6 0 0 1-6 6c-4 0-5.500-2-8-6.500 1-1 2.300-.8 3 .5'],
