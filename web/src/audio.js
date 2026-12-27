@@ -38,7 +38,7 @@ export function mute(v) { muted = v; if (ac) boot.m.gain.setTargetAtTime(v ? 0 :
 export const isMuted = () => muted;
 /** the wind of scrolling: v from 0 to 1 */
 export function gust(v) { if (!ac) return; const t = ac.currentTime; wind.gain.setTargetAtTime(v * v * 0.5, t, 0.08); windF.frequency.setTargetAtTime(260 + v * 1500, t, 0.1); }
-const ok = () => ac && !muted && ac.state === 'running' && !document.hidden, last = {};
+const ok = () => ac && !muted && !document.documentElement.classList.contains('boot') && ac.state === 'running' && !document.hidden, last = {};
 const tone = (f, f2, d, g, type = 'sine', at = 0, a = 0.004) => { const o = ac.createOscillator(), v = ac.createGain(), n = ac.currentTime + at; o.type = type; o.frequency.setValueAtTime(f, n); o.frequency.exponentialRampToValueAtTime(f2, n + d); env(v, n, a, g, d); o.connect(v).connect(fx); o.start(n); o.stop(n + d + 0.05); };
 const hiss = (f, f2, d, g, q = 1, type = 'bandpass', at = 0, a = 0.004) => { const s = ac.createBufferSource(), b = ac.createBiquadFilter(), v = ac.createGain(), n = ac.currentTime + at; s.buffer = noise; b.type = type; b.Q.value = q; b.frequency.setValueAtTime(f, n); b.frequency.exponentialRampToValueAtTime(f2, n + a + d); env(v, n, a, g, d); s.connect(b).connect(v).connect(fx); s.start(n, R() * 2); s.stop(n + a + d + 0.05); };
 const PENTA = [0, 2, 4, 7, 9], S = {

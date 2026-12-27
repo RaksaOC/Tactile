@@ -42,7 +42,7 @@ $$('.c-photo').forEach((c, i) => i && (c.style.filter = 'hue-rotate(150deg) satu
 const dock = $('#dock'); dock.innerHTML = TOOLS.map(([n, , c, d]) => `<button type="button" style="--b:${c}" aria-label="${n}"><svg viewBox="0 0 24 24"><path d="${d}"/></svg></button>`).join(''); const tiles = $$('button', dock);
 
 let stage; try { stage = new Stage($('#stage')); } catch (e) { console.warn(e); document.documentElement.classList.add('nogl'); }
-if (stage) run();
+if (stage) run(); else window.__open?.();
 
 function run() {
   let VW = document.documentElement.clientWidth, VH = innerHeight;
@@ -245,10 +245,24 @@ function run() {
 
   /* ---------- the dock ---------- */
   let tool = -1, dockX = null, dockI = -1; dock.addEventListener('pointermove', (e) => { dockX = e.clientX; dockI = -1; }); dock.addEventListener('pointerleave', () => (dockX = null)); tiles.forEach((b, i) => { b.addEventListener('focus', () => (dockI = i)); b.addEventListener('blur', () => (dockI = -1)); });
+  // on a phone the dock is one row that slides: scrolling the page brings the tools to the middle one by one, and so does a swipe
+  const PITCH = 76, strip = { on: false, x0: 0, x: 0, from: 0, pos: 0, hit: -1, to: -1, until: 0, was: false }, narrow = () => VW < 720;
+  const goTool = (i) => { const n = TOOLS.length - 1, [a, h] = box[9], y = a + (h - VH) * ((clamp(i, 0, n) + 0.5) / (n + 0.99)); strip.to = clamp(i, 0, n); strip.until = performance.now() + 700; lenis ? lenis.scrollTo(y, { duration: 0.5 }) : scrollTo(0, y); };
+  const grab = (e) => { if (sec !== 9 || !narrow() || !e.isPrimary) return; strip.on = true; strip.x0 = strip.x = e.clientX; strip.from = strip.pos; strip.hit = tiles.indexOf(e.target.closest?.('button')); }; dock.addEventListener('pointerdown', grab); $('#stage').addEventListener('pointerdown', grab);
+  addEventListener('pointermove', (e) => { if (strip.on && e.isPrimary) strip.x = e.clientX; }, { passive: true });
+  addEventListener('pointerup', (e) => { if (!strip.on || !e.isPrimary) return; strip.on = false; const d = strip.x - strip.x0, far = Math.round(strip.from - d / PITCH); if (Math.abs(d) > 22) goTool(far === Math.round(strip.from) ? far - Math.sign(d) : far); else if (strip.hit >= 0) goTool(strip.hit); }); addEventListener('pointercancel', () => (strip.on = false));
+  tiles.forEach((b, i) => b.addEventListener('focus', () => { if (narrow() && b.matches(':focus-visible')) goTool(i); }));
+  function stripStep(p, dt) {
+    const n = TOOLS.length - 1; let at = p * (n + 0.99), pos; if (strip.to >= 0 && (Math.abs(at - strip.to - 0.5) < 0.2 || performance.now() > strip.until)) strip.to = -1;
+    if (strip.on && Math.abs(strip.x - strip.x0) > 6) { pos = clamp(strip.from - (strip.x - strip.x0) / PITCH, -0.4, n + 0.4); at = Math.round(clamp(pos, 0, n)) + 0.5; } else if (strip.to >= 0) { pos = strip.to; at = pos + 0.5; } else { const f = at - 0.5, k = Math.floor(f); pos = clamp(k + ease(clamp((f - k - 0.22) / 0.56)), 0, n); } // it rests on each one, then moves on
+    showTool(clamp(at | 0, 0, n)); strip.pos = mix(strip.pos, pos, strip.on || calm ? 1 : Math.min(1, dt * 14)); strip.was = true;
+    tiles.forEach((b, i) => { const d = i - strip.pos, a = Math.abs(d); b.style.visibility = a > 4 ? 'hidden' : ''; if (a <= 4) b.style.transform = `translate3d(${(d * PITCH + Math.sign(d) * Math.min(1, a) * 9).toFixed(1)}px,0,0) scale(${(1 + 0.42 * Math.pow(Math.max(0, 1 - a), 1.5)).toFixed(3)})`; });
+  }
   let toolT = 0; const showTool = (i) => { if (i === tool) return; tool = i; toolT = now; if (TOOLS[i][0] === 'KNOCK') jolt.vy -= 8; sound('note', i % 15); toolW.w.set(TOOLS[i][0], toolW.o); if (toolW.w.state !== 'off') toolW.w.enter('squash', 0.018); $('#all-l').textContent = TOOLS[i][1]; };
   function dockStep(p, dt) {
-    const r = tiles.map((b) => b.getBoundingClientRect()), multi = r[0].top !== r.at(-1).top && VW < 720; let at = p * (TOOLS.length - 0.01); if (dockI >= 0) at = dockI + 0.5; else if (dockX != null) { let best = 0, d = 1e9; r.forEach((q, i) => { const e = Math.abs(q.left + q.width / 2 - dockX) + (multi ? Math.abs(q.top + q.height / 2 - ptr.y) : 0); if (e < d) { d = e; best = i; } }); at = best + clamp((dockX - r[best].left) / r[best].width) - 0.001; }
-    showTool(clamp(at | 0, 0, TOOLS.length - 1)); tiles.forEach((b, i) => { const d = Math.abs(i + 0.5 - at), k = multi ? (i === tool ? 1.25 : 1) : 1 + 1.05 * Math.pow(Math.max(0, Math.cos(Math.min(d / 3.2, 1) * Math.PI / 2)), 2); b._k = mix(b._k || 1, k, Math.min(1, dt * 18)); b.style.setProperty('--k', b._k.toFixed(3)); });
+    if (narrow()) return stripStep(p, dt); if (strip.was) { strip.was = false; tiles.forEach((b) => (b.style.transform = b.style.visibility = '')); }
+    const r = tiles.map((b) => b.getBoundingClientRect()); let at = p * (TOOLS.length - 0.01); if (dockI >= 0) at = dockI + 0.5; else if (dockX != null) { let best = 0, d = 1e9; r.forEach((q, i) => { const e = Math.abs(q.left + q.width / 2 - dockX); if (e < d) { d = e; best = i; } }); at = best + clamp((dockX - r[best].left) / r[best].width) - 0.001; }
+    showTool(clamp(at | 0, 0, TOOLS.length - 1)); tiles.forEach((b, i) => { const d = Math.abs(i + 0.5 - at), k = 1 + 1.05 * Math.pow(Math.max(0, Math.cos(Math.min(d / 3.2, 1) * Math.PI / 2)), 2); b._k = mix(b._k || 1, k, Math.min(1, dt * 18)); b.style.setProperty('--k', b._k.toFixed(3)); });
   }
 
   /* ---------- copy and paste, on the Mac: its own keys go down as things are copied and pasted ---------- */
@@ -326,12 +340,21 @@ function run() {
   /* ---------- every frame ---------- */
   const dC = new THREE.Quaternion(), dA = { p: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Vector3() }, dB = { p: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Vector3() };
   const v3 = new THREE.Vector3(), glassEls = $$('[data-glass]'), GL = { win: [0.05, 0, 0], dock: [0.10, 2.2, 0], pill: [-0.62, 2, 0] }; let last = performance.now(), cur = null, hidden = 0;
+  // Before the page opens, every scene is drawn once behind the blurred picture (#boot), so nothing has to be built while scrolling
+  const WARM = [0.1, 0.8, 1.2, 1.7, 2.1, 2.5, 2.8, 3.2, 3.8, 4.3, 5, 5.6, 6.2, 6.8, 7.3, 7.9, 8.3, 8.8, 9.3, 9.7, 10.2, 11, 11.7, 12.1, 12.6, 13.2, 13.8, 14.4, 15, 15.7, 16.1, 16.35, 16.7, 17.2, 17.8, 18.1, 18.5, 18.9, 19.5, 20.2, 20.7, 21]; let warm = document.documentElement.classList.contains('boot') ? 0 : -1, warmAt = 0;
+  if (warm === 0) lenis?.stop();
+  const wt = () => { // the place on the page to draw while warming, or null
+    if (warm < 0) return null; const n = warm++, k = n >> 1; if (!n) warmAt = performance.now(); // two frames each: words are laid out in one and seen in the next
+    if (k < WARM.length && performance.now() - warmAt < 4500) { if (!(n % 6)) $('#boot')?.style.setProperty('--p', (0.1 + 0.9 * k / WARM.length).toFixed(2)); return WARM[k]; }
+    if (warm < 1e4) { warm = 1e4; ft = 0; say = null; } if (warm < 1e4 + 8) return null; // a few frames of the real place, to settle
+    warm = -1; ft = 0; window.__open?.(); lenis?.start(); return null;
+  };
   function frame(ms) {
     requestAnimationFrame(frame); lenis?.raf(ms); const dt = Math.min((ms - last) / 1000, 0.05); const raw = ms - last; last = ms; if (raw > 1 && raw < 200) fps = mix(fps, 1000 / raw, 0.04); now = calm ? 0 : ms / 1000; const steps = dt > 0.018 ? 2 : 1;
     // a computer that is slow for two seconds on end gets a few less pixels; a pause or a hidden tab does not count
     if (raw < 90 && raw > 30 && !document.hidden) stage.slow += raw; else if (raw <= 30) stage.slow = Math.max(0, stage.slow - raw * 2); if (stage.slow > 2000 && stage.quality > 0.7) { stage.quality = Math.max(0.7, stage.quality - 0.15); stage.slow = 0; measure(); }
     gust(clamp(Math.abs(lenis ? lenis.velocity : 0) / 130));
-    const t = timeAt(scrollY), i = Math.min(10, t / 2 | 0), p = Math.min(1, t - 2 * i), q = t - 2 * i > 1 ? t - 2 * i - 1 : 0; sec = q > 0.5 ? Math.min(10, i + 1) : i; prog = p; const at = (n) => clamp(t - 2 * n);
+    const t = wt() ?? timeAt(scrollY), i = Math.min(10, t / 2 | 0), p = Math.min(1, t - 2 * i), q = t - 2 * i > 1 ? t - 2 * i - 1 : 0; sec = q > 0.5 ? Math.min(10, i + 1) : i; prog = p; const at = (n) => clamp(t - 2 * n);
     // floors
     const fa = floorOf(i, p), fb = floorOf(Math.min(10, i + 1), 0), key = fa + '|' + fb; if (key !== cur) { cur = key; stage.floor('a', ...FL[fa]); stage.floor('b', ...FL[fb]); } stage.f.wipe.value = q; stage.f.ptr.value.set(mix(stage.f.ptr.value.x, ptr.x / VW, 0.04), mix(stage.f.ptr.value.y, 1 - ptr.y / VH, 0.04));
     const lit = span(t, 1, 1.6) * (1 - span(t, 3.2, 3.8)), pz = pose(t), ang = (angNow = pz[7]), shut = t > 8.46 && t < 9.99 ? 1 : t > 8 && t < 9 ? 1 - span(ang, 4, 62) : 0, dusk = shut * (1 - span(t, 9.45, 9.9)); // the room stays dark until it has gone; the light comes back for the next Mac
@@ -393,5 +416,6 @@ function run() {
     ui.step(ms, dt, cv);
   }
   if (location.search.includes('dbg')) window.__t = { stage, mac, film: (v) => (ft = v) };
-  document.fonts.load('900 40px Archivo').finally(() => requestAnimationFrame(frame));
+  const soon = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(r, ms))]); // a slow connection does not hold the page for long
+  Promise.allSettled([document.fonts.load('900 40px Archivo'), soon(Promise.allSettled([...$$('main img'), icon].map((im) => { im.loading = 'eager'; return im.decode(); })), 3000)]).then(() => requestAnimationFrame(frame));
 }

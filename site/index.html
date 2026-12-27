@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="boot">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -18,10 +18,25 @@
 <link rel="alternate icon" href="/assets/icon-64.png" type="image/png">
 <link rel="apple-touch-icon" href="/assets/icon-256.png">
 <link rel="preload" href="/assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<!-- Painted at once: a blurred picture of the first view. The page runs every scene once behind it (main.js), then it sharpens. -->
+<style>
+html.boot{overflow:hidden;scrollbar-gutter:stable;background:#2b2b2b}
+#boot{position:fixed;inset:0;z-index:60;overflow:hidden;background:#ff8a3c;transition:opacity .7s ease}
+#boot i{position:absolute;inset:-8%;background:center/cover no-repeat url(data:image/webp;base64,UklGRuoDAABXRUJQVlA4WAoAAAAgAAAAJwAAGAAASUNDUMgBAAAAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRiWFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0AAABjAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABimQAAt4UAABjaWFlaIAAAAAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALgAgADIAMAAxADZWUDgg/AEAAJALAJ0BKigAGQA+tVCdSqclIqGquA344BaJbACdOUFSHg3mB3PHKrrN1Iwz9j22v8wH66dRjzgOqA3mbyAIpaY42ojk9zDLEGoI1tIrhbRZ/JN9M9Ti42dR/qPoh4LDH3nGZL8AAP7KZby2fpvzBnXiL+zHHKhdsjok2MDtfRgDIfSp3+JK0SI20Vf4ipwjHsvjOoaoza6TMqH53LKwi0nkVHVRptWQEtJlYqiP6xPTBp5v5kGY75mqTzIl6CFNAHeWwsEOtwiiCKxWuWfSwurz5ytdT5LjJCPSm4mW3l6o/9vrLCfq4MmaX+eA8CYvrev54rXVt5AUHTbq+bIOBg9jcqDGuefXzH1v3UNPuAxRmD+diyMYdH77dxek0g49ur4bFbWXw+VN+b8keHGBINAVNJkpOyf6e1MDTieRfrGx6OLAlZ5AKteFM5OvKbxw5nEKjP64z/Fkn3LID4Pq35FL1dt47YhTjNNnR8PHQfN8cQ7z6Rr2Buhr4Tqz/Zasc/8et+v1HSCA4b/QC8RUsi2HLq/HWg9MBttl/Bld8UV1WwHzlnNyXL1DTYtmM5Md4iPbA8hON1yb+sTZ4VUD3p3JOw7CQQ/eEpuKmu6QDh6A9gOD2vgIalPakH8//k0jYJPTuDM8TP3ZKJ9OwdNg6WxgXQNmUfBAqcU+QAA=);filter:blur(26px) saturate(1.15);transition:filter .7s ease}
+@media (max-aspect-ratio:4/5){#boot i{background-image:url(data:image/webp;base64,UklGRl4DAABXRUJQVlA4WAoAAAAgAAAAEwAAKQAASUNDUMgBAAAAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRiWFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0AAABjAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABimQAAt4UAABjaWFlaIAAAAAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALgAgADIAMAAxADZWUDggcAEAAJAIAJ0BKhQAKgA+tU6eTCckIqIquAwA4BaJbACdMoR+NIEp39r2M5bnqAwvAWyK3w9rLceRjwNUSLadEI0Flmql+9jUMWB8D1u7UywAAP7YOrvCwTBW/rnpAkTVXS26gnP0e6CidPQhMOUjRoDSeXtvDqgACuqlbRkrlFo9z6BYexo6pQfeoubIX8xW97WAd6/WOG40BM5WS2vXcfzwzbu8ZDczS6lxizuhrjeXRhzwZsMGWJV0x3cJat8NlH0XqeChMRE31solAdW2xb8T4HBC5J0YmV645J9KFcQ54/9DyoWZm3hSCFRco2XVTHgozAhnVZRDe7OF38/sHq3ZY1mkiz/EQb91otoa7RpIZyfz3jN31w7ujzgawuu3CqOwrVhHYch2AijrWJ/Z0AM1mSl239U96lm0yu3StQ1nFKdSicIgg5lo4SUKbfHpnMI+pi0kRnvxjvz74O6qlKtviyK2+MuOcJeYnaLU85WgAAAA)}}
+#boot svg{position:absolute;left:50%;top:50%;width:84px;margin:-37px 0 0 -42px;overflow:visible;color:#0b0c0d;animation:boot 1.5s ease-in-out infinite}
+#boot b{position:absolute;left:50%;top:calc(50% + 62px);width:120px;height:4px;margin-left:-60px;border-radius:9px;background:rgba(11,12,13,.16);overflow:hidden}
+#boot b::after{content:"";position:absolute;inset:0;border-radius:9px;background:#0b0c0d;transform:scaleX(var(--p,.06));transform-origin:0 50%;transition:transform .25s ease-out}
+#boot svg,#boot b{transition:opacity .25s}#boot.go{opacity:0;pointer-events:none}#boot.go i{filter:blur(0) saturate(1)}#boot.go svg,#boot.go b{opacity:0}
+@keyframes boot{50%{transform:scale(1.07)}}@media (prefers-reduced-motion:reduce){#boot svg{animation:none}}
+</style>
+<noscript><style>html.boot{overflow:auto}#boot{display:none}</style></noscript>
 <link rel="stylesheet" href="/style.css">
 <script type="module" src="/app.js"></script>
 </head>
 <body>
+<div id="boot" role="status" aria-label="Loading"><i></i><svg viewBox="74 76 404 350" aria-hidden="true"><path fill="currentColor" d="M116 116H310.600A76 76 0 0 0 318 234V384A36 36 0 0 1 282 420H230A36 36 0 0 1 194 384V232H116A36 36 0 0 1 80 196V152A36 36 0 0 1 116 116Z"/><circle cx="362" cy="172" r="52" fill="#ff5a1f"/><path d="M418 92A98 98 0 0 1 418 252" fill="none" stroke="#ff5a1f" stroke-width="24" stroke-linecap="round"/></svg><b></b></div>
+<script>window.__open=function(){var b=document.getElementById('boot');document.documentElement.classList.remove('boot');if(b&&!b.className){b.className='go';setTimeout(function(){b.remove()},800)}};setTimeout(__open,9000)</script>
 <canvas id="stage" aria-hidden="true"></canvas>
 
 <header class="top">
