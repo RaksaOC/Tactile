@@ -1,9 +1,12 @@
 import AppKit
+import SwiftUI
 
 /// `--screenshots DIR`: runs the app normally, then opens the main window on
 /// each page and saves what it draws. Used for the README images.
 enum Screenshotter {
-    static let pages: [Page] = [.overview, .windows, .mouse, .clipboard, .menuBar, .tweaks, .awake, .ports, .power, .motion, .hinge, .slap, .haptics, .network]
+    /// `--all-pages`: every page, quickly, to check a change of style.
+    static let quick = CommandLine.arguments.contains("--all-pages")
+    static let pages: [Page] = quick ? Page.allCases : [.overview, .storage, .widgets, .windows, .mouse, .clipboard, .menuBar, .tweaks, .awake, .ports, .power, .motion, .hinge, .slap, .haptics, .network]
 
     static func runIfRequested() {
         guard let i = CommandLine.arguments.firstIndex(of: "--screenshots"), i + 1 < CommandLine.arguments.count else { return }
@@ -11,20 +14,65 @@ enum Screenshotter {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         NowPlaying.shared.loadDemo()
         ClipboardHistory.shared.loadDemo()
+        StorageLab.shared.loadDemo()
+        PortMonitor.shared.loadDemo()
+        BluetoothMonitor.shared.loadDemo()
         let onlyOnboarding = CommandLine.arguments.contains("--onboarding-only")
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { if onlyOnboarding { onboarding(0, dir) } else { step(0, dir) } }
     }
 
     private static func step(_ n: Int, _ dir: URL) {
-        guard n < pages.count else { MainWindow.shared.window?.close(); notch(0, dir); return }
+        guard n < pages.count else { swipe(0, dir); return }
         let page = pages[n]
         MainWindow.shared.show(page)
         MainWindow.shared.window?.setContentSize(NSSize(width: 1320, height: 860))
         // Give live pages time to fill their charts.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + (quick ? 1.3 : 3.5)) {
             if let w = MainWindow.shared.window { save(w, dir.appendingPathComponent("\(page.rawValue).png")) }
             step(n + 1, dir)
         }
+    }
+
+    /// `--widgets DIR`: every Mac widget in every look, with made-up numbers.
+    @MainActor static func widgets(_ dir: URL) {
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        for look in WidgetLook.allCases { for k in WidgetFaceKind.allCases { for z in k.sizes {
+            let r = ImageRenderer(content: WidgetFace(kind: k, size: z, snapshot: .sample, look: look).padding(16).frame(width: z.points.width, height: z.points.height)
+                .background(WidgetBack(kind: k, look: look)).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous)).environment(\.colorScheme, look == .ink ? .dark : .light))
+            r.scale = 2
+            if let i = r.cgImage { try? NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("\(look.rawValue)-\(k.rawValue)-\(z.rawValue).png")) }
+        } } }
+    }
+
+    /// The swipe deck, the bin and the storage menu.
+    private static func swipe(_ n: Int, _ dir: URL) {
+        guard n < 2 else {
+            StorageNav.shared.pile = nil; StorageNav.shared.review = false
+            MainWindow.shared.window?.close()
+            menus(0, dir); return
+        }
+        StorageNav.shared.pile = .large; StorageNav.shared.review = n == 1
+        MainWindow.shared.show(.storage)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
+            if let w = MainWindow.shared.window { save(w, dir.appendingPathComponent(n == 0 ? "storage-swipe.png" : "storage-bin.png")) }
+            swipe(n + 1, dir)
+        }
+    }
+
+    /// What hangs from the menu bar widgets.
+    private static func menus(_ n: Int, _ dir: URL) {
+        if n == MenuWidget.allCases.count { hang(AnyView(StatDetail(kind: .temperature)), "menu-heat", dir) { menus(n + 1, dir) }; return }
+        guard n < MenuWidget.allCases.count else { if quick { exit(0) }; notch(0, dir); return }
+        let m = MenuWidget.allCases[n]
+        guard m != .clipboard else { menus(n + 1, dir); return }
+        hang(AnyView(WidgetMenuView(widget: m, store: .shared, dismiss: {})), "menu-\(m.rawValue)", dir) { menus(n + 1, dir) }
+    }
+    private static func hang(_ view: AnyView, _ name: String, _ dir: URL, then: @escaping () -> Void) {
+        let v = NSHostingView(rootView: view.frame(width: 280).padding(12).background(Color(white: 0.96)).environment(\.colorScheme, .light).tint(Dawn.tangerine))
+        v.frame.size = v.fittingSize
+        let w = NSWindow(contentRect: v.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        w.contentView = v; w.isReleasedWhenClosed = false; w.appearance = NSAppearance(named: .aqua); w.orderFront(nil)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { save(w, dir.appendingPathComponent("\(name).png"), sharp: true); w.close(); then() }
     }
 
     /// Notch states, captured from the real panel (demo track, sample AirPods).
@@ -77,9 +125,11 @@ enum Screenshotter {
         }
     }
 
-    static func save(_ window: NSWindow, _ url: URL, trim: Bool = false) {
+    static func save(_ window: NSWindow, _ url: URL, trim: Bool = false, sharp: Bool = false) {
         guard let view = window.contentView?.superview ?? window.contentView,
-              let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+              let rep = sharp ? NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(view.bounds.width * 2), pixelsHigh: Int(view.bounds.height * 2), bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+                : view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+        rep.size = view.bounds.size
         view.cacheDisplay(in: view.bounds, to: rep)
         var out = rep
         if trim, let cropped = trimmed(rep) { out = cropped }

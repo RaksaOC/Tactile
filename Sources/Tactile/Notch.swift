@@ -322,7 +322,7 @@ struct NotchRootView: View {
                     .fill(Color.black)
                     .overlay(
                         NotchShape(topRadius: tr, bottomRadius: br)
-                            .stroke(model.dropTargeted ? Color.accentColor : Color.white.opacity(open ? 0.08 : 0), lineWidth: model.dropTargeted ? 2 : 1)
+                            .stroke(model.dropTargeted ? Dawn.tangerine : Color.white.opacity(open ? 0.08 : 0), lineWidth: model.dropTargeted ? 2 : 1)
                     )
                     .shadow(color: .black.opacity(open ? 0.55 : 0), radius: 18, y: 8)
                 content(open: open)
@@ -513,16 +513,16 @@ private struct ActivityView: View {
             tall(icon: "hand.raised.fill", tint: .yellow, title: count > 1 ? "Slap ×\(count)" : "Slap!",
                  detail: nil, meter: intensity)
         case let .toast(symbol, text):
-            tall(icon: symbol, tint: .accentColor, title: text, detail: nil, meter: nil)
+            tall(icon: symbol, tint: Dawn.tangerine, title: text, detail: nil, meter: nil)
         case let .port(symbol, title, detail, connected):
             tall(icon: symbol, tint: connected ? .green : .gray, title: title, detail: detail, meter: nil)
         case let .device(symbol, name, batteries, connected):
             VStack(spacing: 0) {
                 Wings(notch: notch, wing: 60) {
-                    Image(systemName: symbol).font(.system(size: 14, weight: .bold)).foregroundStyle(connected ? Color.blue : Color.gray)
+                    Image(systemName: symbol).font(.system(size: 14, weight: .bold)).foregroundStyle(connected ? Dawn.sky : Color.gray)
                         .symbolEffect(.bounce, value: name)
                 } right: {
-                    Image(systemName: connected ? "checkmark.circle.fill" : "xmark.circle.fill").foregroundStyle(connected ? Color.blue : Color.gray).font(.system(size: 12))
+                    Image(systemName: connected ? "checkmark.circle.fill" : "xmark.circle.fill").foregroundStyle(connected ? Dawn.sky : Color.gray).font(.system(size: 12))
                 }
                 HStack(spacing: 10) {
                     Text(connected ? name : "\(name) disconnected").font(.system(size: 13, weight: .semibold, design: .rounded)).lineLimit(1)
@@ -582,14 +582,14 @@ struct BatteryGlyph: View {
     var body: some View {
         HStack(spacing: 1) {
             ZStack(alignment: .leading) {
-                RoundedRectangle(cornerRadius: 3).strokeBorder(Color.white.opacity(0.5), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 3).strokeBorder(Color.primary.opacity(0.5), lineWidth: 1)
                 RoundedRectangle(cornerRadius: 1.5)
-                    .fill(charging ? Color.green : level < 0.2 ? Color.red : Color.white)
+                    .fill(charging ? Color.green : level < 0.2 ? Color.red : Color.primary)
                     .frame(width: max(2, 18 * level))
                     .padding(2)
             }
             .frame(width: 24, height: 12)
-            RoundedRectangle(cornerRadius: 1).fill(Color.white.opacity(0.5)).frame(width: 2, height: 4)
+            RoundedRectangle(cornerRadius: 1).fill(Color.primary.opacity(0.5)).frame(width: 2, height: 4)
         }
     }
 }
@@ -605,7 +605,7 @@ struct Artwork: View {
                 Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
             } else {
                 ZStack {
-                    LinearGradient(colors: [.purple, .blue], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    LinearGradient(colors: [Dawn.amber, Dawn.sky], startPoint: .topLeading, endPoint: .bottomTrailing)
                     Image(systemName: "music.note").font(.system(size: size * 0.4, weight: .bold))
                 }
             }
@@ -629,7 +629,7 @@ struct Visualizer: View {
                     let idx = min(spectrum.bands.count - 1, i * spectrum.bands.count / max(bars, 1) + 1)
                     let v = playing ? CGFloat(max(0.12, spectrum.bands[max(idx, 0)])) : 0.15
                     Capsule()
-                        .fill(LinearGradient(colors: [.pink, .orange], startPoint: .bottom, endPoint: .top))
+                        .fill(LinearGradient(colors: [Dawn.tangerine, .orange], startPoint: .bottom, endPoint: .top))
                         .frame(width: 3, height: max(3, maxHeight * v))
                 }
             }
@@ -648,7 +648,7 @@ struct Visualizer: View {
                     let phase = Double(i) * 1.7
                     let v = playing ? (0.25 + 0.75 * abs(sin(t * (3.1 + Double(i) * 0.9) + phase) * cos(t * 1.3 + phase * 0.5))) : 0.15
                     Capsule()
-                        .fill(LinearGradient(colors: [.pink, .orange], startPoint: .bottom, endPoint: .top))
+                        .fill(LinearGradient(colors: [Dawn.tangerine, .orange], startPoint: .bottom, endPoint: .top))
                         .frame(width: 3, height: max(3, maxHeight * v))
                 }
             }
@@ -839,7 +839,7 @@ private struct CalendarPanel: View {
                     if calendar.status == .notDetermined { calendar.refresh() }
                     else if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars") { NSWorkspace.shared.open(u) }
                 }
-                .buttonStyle(.plain).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Color.accentColor)
+                .buttonStyle(.plain).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Dawn.tangerine)
             }
             Spacer(minLength: 0)
         }
@@ -854,8 +854,8 @@ private struct ShelfTab: View {
         if shelf.items.isEmpty {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
-                .foregroundStyle(targeted ? Color.accentColor : .white.opacity(0.25))
-                .background(RoundedRectangle(cornerRadius: 18).fill(targeted ? Color.accentColor.opacity(0.12) : .clear))
+                .foregroundStyle(targeted ? Dawn.tangerine : .white.opacity(0.25))
+                .background(RoundedRectangle(cornerRadius: 18).fill(targeted ? Dawn.tangerine.opacity(0.12) : .clear))
                 .overlay(VStack(spacing: 6) {
                     Image(systemName: "tray.and.arrow.down.fill").font(.system(size: 24)).symbolEffect(.bounce, value: targeted)
                     Text("Drop files here to keep them handy").font(.system(size: 12, weight: .medium))
@@ -910,7 +910,7 @@ private struct MirrorTab: View {
                     Text("Camera access is off for Tactile").font(.system(size: 12))
                     Button("Open Privacy Settings") {
                         if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera") { NSWorkspace.shared.open(u) }
-                    }.buttonStyle(.plain).foregroundStyle(Color.accentColor).font(.system(size: 12, weight: .medium))
+                    }.buttonStyle(.plain).foregroundStyle(Dawn.tangerine).font(.system(size: 12, weight: .medium))
                 }
             } else {
                 CameraPreview(session: camera.session)
@@ -999,7 +999,7 @@ private struct ToolsTab: View {
                 GeometryReader { g in
                     ZStack(alignment: .leading) {
                         Capsule().fill(Color.white.opacity(0.1))
-                        Capsule().fill(Color.accentColor).frame(width: g.size.width * min(max(frac, 0), 1))
+                        Capsule().fill(Dawn.tangerine).frame(width: g.size.width * min(max(frac, 0), 1))
                     }
                 }
                 .frame(height: 3)
@@ -1029,7 +1029,7 @@ struct NetSpeedLabel: View {
         HStack(spacing: 4) {
             Image(systemName: "arrow.down").foregroundStyle(.green)
             Text(NetworkLab.rate(net.down)).monospacedDigit()
-            Image(systemName: "arrow.up").foregroundStyle(.blue)
+            Image(systemName: "arrow.up").foregroundStyle(Dawn.sky)
             Text(NetworkLab.rate(net.up)).monospacedDigit()
         }
         .lineLimit(1)

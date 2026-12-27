@@ -41,7 +41,7 @@ final class ForceLab: ObservableObject {
     @Published private(set) var stable = false
     @Published private(set) var held: Double?
     @Published var strokes: [Stroke] = []
-    @Published var inkColor: Color = .cyan
+    @Published var inkColor: Color = Dawn.sky
     @Published private(set) var litPads: [Int: Double] = [:]
     @Published private(set) var litKeys: Set<Int> = []
     @Published var aspect: CGFloat = 1.6
@@ -63,8 +63,8 @@ final class ForceLab: ObservableObject {
     private var instrumentsLoaded = false
 
     static let drumPads: [(name: String, note: UInt8, color: Color)] = [
-        ("Crash", 49, .yellow), ("Open hat", 46, .mint), ("Tom", 48, .orange), ("Clap", 39, .pink),
-        ("Kick", 36, .red), ("Snare", 38, .blue), ("Hi-hat", 42, .green), ("Low tom", 45, .purple),
+        ("Crash", 49, .yellow), ("Open hat", 46, .mint), ("Tom", 48, .orange), ("Clap", 39, Dawn.tangerine),
+        ("Kick", 36, .red), ("Snare", 38, Dawn.sky), ("Hi-hat", 42, .green), ("Low tom", 45, Dawn.amber),
     ]
 
     // MARK: Capture

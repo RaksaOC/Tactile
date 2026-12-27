@@ -3,315 +3,145 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Tactile: your Mac has superpowers</title>
-<meta name="description" content="Tactile turns your MacBook's trackpad, hinge, sensors, notch and menu bar into tools. Control pad, window snapping, clipboard history, a living notch, closed-lid mode and more. Free and open source.">
+<title>Tactile: the only Mac utility app you will ever need</title>
+<meta name="description" content="Tactile puts your MacBook's trackpad, notch, hinge and sensors to work. Free and open source.">
 <link rel="canonical" href="https://tactile.chanraksa.com/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Tactile">
-<meta property="og:title" content="Tactile: your Mac has superpowers">
-<meta property="og:description" content="The trackpad, hinge, sensors, notch and menu bar, put to work. One small free app instead of ten.">
+<meta property="og:title" content="Tactile: the only Mac utility app you will ever need">
+<meta property="og:description" content="Your trackpad, notch, hinge and sensors, put to work. Free and open source.">
 <meta property="og:url" content="https://tactile.chanraksa.com/">
 <meta property="og:image" content="https://tactile.chanraksa.com/assets/og.png">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#07080c">
-<link rel="icon" href="/assets/icon-64.png" type="image/png">
+<meta name="theme-color" content="#ff5a1f">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="alternate icon" href="/assets/icon-64.png" type="image/png">
 <link rel="apple-touch-icon" href="/assets/icon-256.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap">
+<link rel="preload" href="/assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
-<script src="/main.js" defer></script>
+<script type="module" src="/app.js"></script>
 </head>
 <body>
-<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
-<div class="grain" aria-hidden="true"></div>
+<canvas id="stage" aria-hidden="true"></canvas>
 
-<header class="nav" id="nav">
-  <a class="brand" href="#top" aria-label="Tactile, back to the top"><img src="/assets/icon-64.png" alt="" width="28" height="28"><span>Tactile</span></a>
-  <nav class="links" aria-label="Sections">
-    <a href="#pad">Control Pad</a>
-    <a href="#windows">Windows</a>
-    <a href="#notch">Notch</a>
-    <a href="#everything">Everything</a>
-  </nav>
-  <a class="gh" href="https://github.com/RaksaOC/Tactile" aria-label="Tactile on GitHub"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M12 .5a11.5 11.5 0 0 0-3.6 22.4c.6.1.8-.3.8-.6v-2c-3.2.7-3.9-1.5-3.9-1.5-.5-1.3-1.3-1.7-1.3-1.7-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.6-.3-5.3-1.3-5.3-5.7 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11 11 0 0 1 5.8 0c2.2-1.5 3.2-1.2 3.2-1.2.6 1.6.2 2.8.1 3.1.7.8 1.2 1.9 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A11.5 11.5 0 0 0 12 .5z"/></svg></a>
-  <a class="btn small" href="#download">Download</a>
+<header class="top">
+  <a class="brand" href="#hero" aria-label="Tactile, back to the top"><svg class="mark" viewBox="74 76 404 350" aria-hidden="true"><path fill="currentColor" d="M116 116H310.600A76 76 0 0 0 318 234V384A36 36 0 0 1 282 420H230A36 36 0 0 1 194 384V232H116A36 36 0 0 1 80 196V152A36 36 0 0 1 116 116Z"/><circle cx="362" cy="172" r="52" fill="#ff5a1f"/><path d="M418 92A98 98 0 0 1 418 252" fill="none" stroke="#ff5a1f" stroke-width="24" stroke-linecap="round"/></svg><b>TACTILE</b></a>
+  <button class="ib" id="mute" type="button" aria-pressed="false" aria-label="Turn the sounds off"><svg viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z" fill="currentColor"/><path class="wv" d="M15.500 9a4 4 0 0 1 0 6M18.200 6.500a7.500 7.500 0 0 1 0 11"/></svg></button>
+  <a class="pill get" data-glass data-dl href="https://github.com/RaksaOC/Tactile/releases/latest"><span><b>Download</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12M6.500 11L12 16.500 17.500 11M5 20.500h14"/></svg></span></a>
 </header>
 
-<main id="top">
-
-<!-- HERO: a MacBook you can drive. Hold ⌥ and move over the trackpad. -->
-<section class="hero">
-  <div class="hero-copy">
-    <p class="eyebrow reveal"><span class="dot"></span> Free · Open source · Apple silicon</p>
-    <h1 class="reveal">Your Mac has <em>superpowers.</em><br>Tactile turns them on.</h1>
-    <p class="lede reveal">The trackpad, the hinge, the sensors, the notch and the menu bar, put to work. Over twenty tools in one small app, instead of ten apps in your menu bar.</p>
-    <div class="cta reveal">
-      <a class="btn" href="#download"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9s-2-.9-3.4-.9c-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8s2 .8 3.4.8 2.2-1.3 3.1-2.5c1-1.4 1.4-2.8 1.4-2.9-.1 0-2.7-1-2.7-4.1zM13.9 5c.7-.9 1.2-2 1-3.2-1 0-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.1 1.2.1 2.3-.6 3.1-1.5z"/></svg>Download for Mac</a>
-      <a class="btn ghost" href="https://github.com/RaksaOC/Tactile">View source</a>
-    </div>
-    <p class="fine reveal">macOS 14 or later · MacBook with Force Touch trackpad</p>
+<!-- The site's menu is a notch. In its own chapter it swallows the page. -->
+<div class="notch" id="notch">
+  <button class="n-min" id="n-min" type="button" aria-expanded="false" aria-controls="n-open" aria-label="Open the notch"></button>
+  <div class="n-open" id="n-open" inert></div>
+  <div class="n-full" id="n-full" aria-hidden="true">
+    <div class="nf" data-n="0"><div class="eq" id="eq"></div><b class="nf-h">Now playing</b></div>
+    <div class="nf" data-n="1"><div class="fill" id="fill"></div><b class="big" id="watt">140W</b><b class="nf-h">Plugged in</b></div>
+    <div class="nf" data-n="2"><div class="rings" id="rings"></div><b class="nf-h">AirPods</b></div>
   </div>
+</div>
+<div class="hud" id="hud" aria-hidden="true"></div>
 
-  <div class="mac-wrap reveal" id="mac">
-    <div class="mac" id="macbody">
-      <div class="lid">
-        <div class="screen" id="screen">
-          <div class="wall"></div>
-          <div class="menubar">
-            <span class="apple"></span><b>Finder</b><span>File</span><span>Edit</span><span>View</span>
-            <span class="mb-right"><span class="mb-stat" id="mbcpu">CPU <b>12%</b></span><span class="mb-ico">⌘</span><span id="clock">9:41</span></span>
-          </div>
-          <div class="notch" id="heroNotch"><span class="n-art"></span><span class="n-bars"><i></i><i></i><i></i><i></i></span></div>
-          <div class="toast" id="toast"></div>
-          <div class="hud" id="hud" aria-hidden="true">
-            <div class="hud-grid">
-              <div class="cell" data-a="Play / Pause"><svg viewBox="0 0 24 24"><path d="M5 4l9 8-9 8zM15 4h2v16h-2zM19 4h2v16h-2z"/></svg><span>Play</span></div>
-              <div class="cell" data-a="Mission Control"><svg viewBox="0 0 24 24"><path d="M3 5h8v6H3zM13 5h8v6h-8zM3 13h8v6H3zM13 13h8v6h-8z"/></svg><span>Mission Control</span></div>
-              <div class="cell" data-a="Screenshot"><svg viewBox="0 0 24 24"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/><circle cx="12" cy="12" r="3"/></svg><span>Screenshot</span></div>
-              <div class="cell" data-a="Muted"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zM16 9l5 6M21 9l-5 6"/></svg><span>Mute</span></div>
-              <div class="cell" data-a="Show Desktop"><svg viewBox="0 0 24 24"><path d="M3 4h18v13H3zM8 21h8"/></svg><span>Desktop</span></div>
-              <div class="cell" data-a="Launchpad"><svg viewBox="0 0 24 24"><path d="M4 4h4v4H4zM10 4h4v4h-4zM16 4h4v4h-4zM4 10h4v4H4zM10 10h4v4h-4zM16 10h4v4h-4zM4 16h4v4H4zM10 16h4v4h-4zM16 16h4v4h-4z"/></svg><span>Launchpad</span></div>
-            </div>
-            <i class="hud-cursor" id="hudCursor"></i>
-          </div>
-        </div>
-      </div>
-      <div class="deck">
-        <div class="keys" aria-hidden="true">
-          <span class="k wide">⌘<small>command</small></span>
-          <button class="k opt" id="optKey" type="button" aria-label="Hold Option">⌥<small>option</small></button>
-          <span class="k">◀</span><span class="k">▲▼</span><span class="k">▶</span>
-        </div>
-        <div class="trackpad" id="trackpad" role="application" aria-label="Trackpad. Hold Option and move here to use the control pad.">
-          <i class="finger" id="finger"></i>
-          <span class="tp-hint" id="tpHint">Hold <kbd>⌥</kbd> and move here</span>
-        </div>
-      </div>
-    </div>
-    <p class="mac-cap">Try it: hold <kbd>⌥ Option</kbd> (or press the key on the Mac) and move over the trackpad. Click to tap a button.</p>
+<main>
+<section id="hero" style="--h:190">
+  <div class="pin">
+    <h1 class="sr">Tactile</h1>
+    <p class="line hero-line">The only Mac utility app you will ever need.</p>
   </div>
 </section>
 
-<div class="band" aria-hidden="true"><div class="band-in">
-  <span>Control Pad</span><b>✦</b><span>Window Snapping</span><b>✦</b><span>Clipboard History</span><b>✦</b><span>Living Notch</span><b>✦</b><span>Slap</span><b>✦</b><span>Hinge Fade</span><b>✦</b><span>Closed-Lid Mode</span><b>✦</b><span>Menu Bar Stats</span><b>✦</b><span>Mouse &amp; Scroll</span><b>✦</b><span>Gesture Haptics</span><b>✦</b><span>Ports Visualizer</span><b>✦</b><span>Knock Codes</span><b>✦</b>
-  <span>Control Pad</span><b>✦</b><span>Window Snapping</span><b>✦</b><span>Clipboard History</span><b>✦</b><span>Living Notch</span><b>✦</b><span>Slap</span><b>✦</b><span>Hinge Fade</span><b>✦</b><span>Closed-Lid Mode</span><b>✦</b><span>Menu Bar Stats</span><b>✦</b><span>Mouse &amp; Scroll</span><b>✦</b><span>Gesture Haptics</span><b>✦</b><span>Ports Visualizer</span><b>✦</b><span>Knock Codes</span><b>✦</b>
-</div></div>
-
-<!-- CONTROL PAD: pinned, three acts driven by scroll -->
-<section class="pad" id="pad">
-  <div class="pad-pin">
-    <div class="pad-copy">
-      <p class="eyebrow">The headline act</p>
-      <h2>The trackpad,<br>as a control surface.</h2>
-      <ol class="acts" id="acts">
-        <li class="on"><b>Buttons.</b> Hold Right ⌥ and touch. The glass is mapped one-to-one to a pad of buttons on screen. Slide to one, let go, done.</li>
-        <li><b>Sliders on the edges.</b> Run a finger down the side for volume or brightness, with a click of haptics at every step.</li>
-        <li><b>Shapes.</b> Draw a circle for the screenshot tool, a check to play, a triangle for Terminal. Your shapes, your actions.</li>
-      </ol>
-    </div>
-    <div class="pad-stage" id="padStage" data-act="0">
-      <div class="glass pad-hud">
-        <div class="ph-grid">
-          <span>Play</span><span class="hot">Mission Control</span><span>Screenshot</span><span>Mute</span><span>Desktop</span><span>Launchpad</span>
-        </div>
-        <div class="ph-slider"><i style="--v:.62"></i><em>Volume</em></div>
-        <svg class="ph-shape" viewBox="0 0 400 240" aria-hidden="true"><ellipse cx="200" cy="120" rx="96" ry="78" pathLength="1"/></svg>
-        <p class="ph-cap" id="phCap">Mission Control</p>
-      </div>
-      <div class="pad-tp"><i class="pf"></i></div>
-    </div>
+<section id="touch" style="--h:420">
+  <div class="pin">
+    <h2 class="sr">Touch: tap, slide along all four edges and draw on the trackpad</h2>
+    <p class="line lo"><kbd id="opt">⌥</kbd><span id="touch-l">Hold. Touch.</span></p>
   </div>
 </section>
 
-<!-- WINDOWS: drag to the top for layouts -->
-<section class="feature" id="windows">
-  <div class="f-copy">
-    <p class="eyebrow" style="--t:#4c8dff">Window Snapping</p>
-    <h2>Drag to the top.<br>Pick a layout.</h2>
-    <p>Windows 11-style snap layouts, on a Mac. Drag any window to the top of the screen and drop it into a zone, then fill the rest from a picker. Or keep your hands on the keys: <kbd>⌃⌥←</kbd> <kbd>⌃⌥→</kbd> for halves, press again for ⅔ and ⅓, <kbd>⌃⌥↩</kbd> to maximise.</p>
-    <ul class="ticks"><li>Halves, thirds, quarters, main-and-stack</li><li>Edge and corner snapping, gaps if you like</li><li>Portrait screens stack top to bottom</li></ul>
-  </div>
-  <div class="desk glass" id="desk">
-    <div class="desk-bar" id="deskBar">
-      <div class="lay" data-l="0"><i style="--x:0;--w:.5"></i><i style="--x:.5;--w:.5"></i></div>
-      <div class="lay" data-l="1"><i style="--x:0;--w:.667"></i><i style="--x:.667;--w:.333"></i></div>
-      <div class="lay" data-l="2"><i style="--x:0;--w:.333"></i><i style="--x:.333;--w:.334"></i><i style="--x:.667;--w:.333"></i></div>
-      <div class="lay q" data-l="3"><i style="--x:0;--w:.5;--y:0;--h:.5"></i><i style="--x:.5;--w:.5;--y:0;--h:.5"></i><i style="--x:0;--w:.5;--y:.5;--h:.5"></i><i style="--x:.5;--w:.5;--y:.5;--h:.5"></i></div>
-    </div>
-    <div class="ghost-zone" id="ghostZone"></div>
-    <div class="win w1" id="win1" style="left:12%;top:30%"><div class="wt"><i></i><i></i><i></i><span>Notes</span></div><div class="wb lines"></div></div>
-    <div class="win w2" id="win2" style="left:44%;top:40%"><div class="wt"><i></i><i></i><i></i><span>Safari</span></div><div class="wb web"></div></div>
-    <p class="desk-hint" id="deskHint">Drag a window by its title bar to the top</p>
+<section id="snap" style="--h:250">
+  <div class="pin" id="snap-pin">
+    <h2 class="sr">Snap windows into place</h2>
+    <div class="win" data-glass></div><div class="win" data-glass></div><div class="win" data-glass></div><div class="win" data-glass></div>
+    <p class="keys" id="snap-keys" aria-hidden="true"></p>
   </div>
 </section>
 
-<!-- NOTCH -->
-<section class="feature flip" id="notch">
-  <div class="f-copy">
-    <p class="eyebrow" style="--t:#c9cdd6">Living Notch</p>
-    <h2>The notch,<br>finally doing something.</h2>
-    <p>Hover the notch and it opens into a little control centre: what's playing, a shelf for files, a calendar glance, quick tools. Plug in a charger and it tells you the watts. Pop in your AirPods and it shows each bud's battery.</p>
-    <div class="chips" id="notchChips"><button class="on" data-n="music">Now playing</button><button data-n="charge">Charging</button><button data-n="pods">AirPods</button></div>
-  </div>
-  <div class="notch-stage">
-    <div class="ns-screen">
-      <div class="big-notch" id="bigNotch" tabindex="0" aria-label="Hover to open the notch">
-        <div class="bn-closed"><span class="bn-art"></span><span class="bn-eq"><i></i><i></i><i></i><i></i></span></div>
-        <div class="bn-open">
-          <div class="bn-music">
-            <div class="bn-cover"></div>
-            <div class="bn-meta"><b>Golden Hour Drive</b><span>Night Lights</span><div class="bn-prog"><i></i></div></div>
-            <div class="bn-ctl"><span>⏮</span><span class="pp">⏸</span><span>⏭</span></div>
-          </div>
-          <div class="bn-tools"><span>☀︎ 72%</span><span>🔈 48%</span><span>☕︎ Awake</span><span>⌘ Shelf</span></div>
-        </div>
-        <div class="bn-activity" id="bnActivity"></div>
-      </div>
-      <p class="ns-hint">Hover the notch</p>
-    </div>
+<section id="island" style="--h:380"><div class="pin"><h2 class="sr">The notch: music, charging and AirPods</h2></div></section>
+
+<section id="shut" style="--h:480">
+  <div class="pin"><h2 class="sr">Shut the lid: it fades, and your external display stays on</h2><p class="line lo" id="shut-l">Close it.</p></div>
+</section>
+
+<section id="slap" style="--h:210">
+  <div class="pin" id="slap-pin"><h2 class="sr">Slap your Mac</h2><p class="line lo" id="slap-l">Slap to pause.</p></div>
+</section>
+
+<section id="copy" style="--h:620">
+  <div class="pin"><h2 class="sr">Copy and paste: text, pictures and files, all remembered</h2><p class="line lo"><span id="copy-k" style="display:contents"></span><span id="copy-l">Copy away.</span></p></div>
+</section>
+
+<section id="clean" style="--h:420">
+  <div class="pin"><h2 class="sr">Storage: see what fills your disk, and swipe big files and duplicates away</h2><div class="deck" id="deck"></div><p class="line lo" id="clean-l">Swipe your disk clean.</p></div>
+</section>
+
+<section id="widgets" style="--h:640">
+  <div class="pin"><h2 class="sr">Widgets for the menu bar and for the desktop</h2>
+    <div class="mbar" id="mbar" aria-hidden="true"></div>
+    <div class="wr" id="wr1" aria-hidden="true"></div><div class="wr" id="wr2" aria-hidden="true"></div>
   </div>
 </section>
 
-<!-- CLIPBOARD -->
-<section class="feature" id="clipboard">
-  <div class="f-copy">
-    <p class="eyebrow" style="--t:#35c9c1">Clipboard History</p>
-    <h2>Everything you copied.<br><kbd class="big">⇧⌘V</kbd></h2>
-    <p>Text, images and files, like the Windows clipboard. A searchable popup opens by your pointer: <kbd>↩</kbd> pastes, <kbd>⌘1</kbd>–<kbd>⌘9</kbd> quick-paste, pin the ones you keep using. Passwords from password managers are never recorded.</p>
-  </div>
-  <div class="clip glass" id="clip">
-    <label class="clip-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M16 16l5 5"/></svg><input id="clipQ" type="text" placeholder="Search clipboard" autocomplete="off" spellcheck="false" aria-label="Search the sample clipboard"></label>
-    <ul id="clipList">
-      <li data-k="text"><i class="ci t">¶</i><div><b>Tactile turns your MacBook's sensors into tools.</b><small>Notes · 1 min</small></div><kbd>⌘1</kbd></li>
-      <li data-k="image"><i class="ci img"></i><div><b>Image 1600 × 1200</b><small>Preview · 2 min</small></div><kbd>⌘2</kbd></li>
-      <li data-k="text"><i class="ci t">🔗</i><div><b>https://github.com/RaksaOC/Tactile</b><small>Safari · 3 min</small></div><kbd>⌘3</kbd></li>
-      <li data-k="files"><i class="ci f">📁</i><div><b>2 files: Invoice.pdf, Logo.svg</b><small>Finder · 5 min</small></div><kbd>⌘4</kbd></li>
-      <li data-k="text"><i class="ci t">{}</i><div><b>func greet(_ name: String) -&gt; String</b><small>Xcode · 12 min</small></div><kbd>⌘5</kbd></li>
-      <li data-k="text"><i class="ci t">¶</i><div><b>Meeting moved to 3:30, same room</b><small>Messages · 20 min</small></div><kbd>⌘6</kbd></li>
-    </ul>
-  </div>
+<section id="all" style="--h:430">
+  <div class="pin"><h2 class="sr">All 24 tools</h2><p class="line all-l" id="all-l" aria-live="off"></p><div class="dock" id="dock" data-glass></div></div>
 </section>
 
-<!-- HINGE + SLAP -->
-<section class="duo" id="hinge">
-  <article class="glass tile hinge-tile">
-    <p class="eyebrow" style="--t:#8c7bff">Hinge</p>
-    <h3>Close the lid,<br>watch it fade.</h3>
-    <p>The lid angle sensor drives a phone-flip fade and a live angle overlay.</p>
-    <div class="hinge-demo" id="hingeDemo" style="--a:110">
-      <div class="h-lid"><div class="h-screen"><b id="hingeDeg">110°</b></div></div>
-      <div class="h-base"></div>
-    </div>
-    <input id="hingeRange" type="range" min="0" max="130" value="110" aria-label="Lid angle">
-  </article>
-  <article class="glass tile slap-tile" id="slapTile">
-    <p class="eyebrow" style="--t:#ff9a3c">Slap</p>
-    <h3>Slap it.<br>Seriously.</h3>
-    <p>The accelerometer feels a slap. One pauses the music, two locks the screen. Or plays a sound of your choice.</p>
-    <button class="slap-mac" id="slapMac" type="button" aria-label="Slap the Mac"><span class="sm-lid"></span><span class="sm-base"></span><span class="sm-wave"></span></button>
-    <p class="slap-out" id="slapOut">Click the Mac. Twice for a double slap.</p>
-  </article>
-</section>
-
-<!-- MENU BAR -->
-<section class="feature" id="menubar">
-  <div class="f-copy">
-    <p class="eyebrow" style="--t:#3ddc84">Menu Bar</p>
-    <h2>Live stats and widgets,<br>right up top.</h2>
-    <p>CPU with a mini graph, GPU, memory, network, temperature, fans, power and disk. Click any of them for per-core load and the busiest apps. Add a widget per tool: keep-awake, window layouts, clipboard, lid angle. Too many icons? Tuck them behind an arrow.</p>
-  </div>
-  <div class="mb-demo glass">
-    <div class="mb-strip" id="mbStrip">
-      <span class="w"><svg viewBox="0 0 24 24"><path d="M3 5h8v14H3zM13 5h8v6h-8zM13 13h8v6h-8z"/></svg></span>
-      <span class="w"><svg viewBox="0 0 24 24"><path d="M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 10h2a2 2 0 0 1 0 4h-2M4 21h14"/></svg></span>
-      <span class="s"><canvas id="mbGraph" width="44" height="32"></canvas><span><small>CPU</small><b id="mbCpu">14%</b></span></span>
-      <span class="s"><span><small>MEM</small><b id="mbMem">61%</b></span></span>
-      <span class="s two"><span><small id="mbUp">↑ 12K</small><small id="mbDown">↓ 1.4M</small></span></span>
-      <span class="s"><span><small>SOC</small><b id="mbTemp">48°</b></span></span>
-      <span class="clk" id="mbClock">Sat 9:41</span>
-    </div>
-    <div class="mb-menu glass">
-      <b>CPU</b><span class="mm-big" id="mmBig">14%</span>
-      <div class="cores" id="cores"></div>
-      <small>Busiest</small>
-      <ul id="procs"><li>Safari <span>18.2%</span></li><li>Xcode <span>9.4%</span></li><li>Music <span>2.1%</span></li></ul>
-    </div>
-  </div>
-</section>
-
-<!-- EVERYTHING ELSE: bento -->
-<section class="bento-sec" id="everything">
-  <div class="sec-head">
-    <p class="eyebrow">And then some</p>
-    <h2>Twenty-two tools. One quiet app.</h2>
-    <p>Every one of them is optional, and every one is just a switch in the sidebar.</p>
-  </div>
-  <div class="bento">
-    <article class="glass b b-ports"><h3>Ports, seen from above</h3><p>A top-down view of your Mac: what's plugged where, the charger's watts and volts, the data speed of each cable.</p><div class="ports-vis"><i class="p on"></i><i class="p"></i><i class="p on2"></i><span>140 W · 28 V</span></div></article>
-    <article class="glass b b-lid"><h3>Closed-lid mode</h3><p>Shut the lid on an external display and keep working. No charger needed. Fail-safes for battery and heat.</p></article>
-    <article class="glass b b-mouse"><h3>Mouse &amp; Scroll</h3><p>Reverse the wheel but not the trackpad. Smooth or linear scrolling. Back and forward buttons that work everywhere.</p></article>
-    <article class="glass b b-anim"><h3>Snappier macOS</h3><p>Thirteen one-switch speed-ups: instant Dock, fast Mission Control, no window zoom. Each one reversible.</p><div class="speed"><i></i></div></article>
-    <article class="glass b b-hap"><h3>Gesture haptics</h3><p>A tiny tap under your fingers when Mission Control, App Exposé or a Space switch commits.</p><div class="ripple"><i></i><i></i><i></i></div></article>
-    <article class="glass b b-power"><h3>Power &amp; thermals</h3><p>System watts, battery health, every temperature sensor and the fans, charted live.</p><svg viewBox="0 0 200 50" class="spark"><path id="spark" d=""/></svg></article>
-    <article class="glass b b-knock"><h3>Knock codes</h3><p>Knock a rhythm on the palm rest to run an action.</p><div class="knock"><i></i><i></i><i class="gap"></i><i></i></div></article>
-    <article class="glass b b-motion"><h3>Motion alarm</h3><p>Leave your Mac at the café table. If someone moves it, it screams.</p></article>
-    <article class="glass b b-light"><h3>Ambient light</h3><p>Read the light sensor, trigger actions when the room goes dark.</p></article>
-    <article class="glass b b-more"><h3>And the rest</h3><p>Bluetooth batteries · Wi-Fi and network · disks · camera and sound · trackpad force meter · keyboard haptics.</p></article>
-  </div>
-</section>
-
-<!-- GALLERY of real screenshots -->
-<section class="gallery-sec" id="gallery">
-  <div class="sec-head">
-    <p class="eyebrow">The real thing</p>
-    <h2>One window. Every tool.</h2>
-  </div>
-  <div class="gallery" id="gallery-strip">
-    <figure><img src="/assets/shots/overview.webp" alt="Tactile overview page with live tiles for every tool" loading="lazy" width="1320" height="860"><figcaption>Overview</figcaption></figure>
-    <figure><img src="/assets/shots/onboarding-2.webp" alt="Onboarding: the control pad demo" loading="lazy" width="860" height="628"><figcaption>Welcome tour</figcaption></figure>
-    <figure><img src="/assets/shots/windows.webp" alt="Window snapping settings and layouts" loading="lazy" width="1320" height="860"><figcaption>Window Snapping</figcaption></figure>
-    <figure><img src="/assets/shots/ports.webp" alt="Ports visualizer" loading="lazy" width="1320" height="860"><figcaption>Ports</figcaption></figure>
-    <figure><img src="/assets/shots/power.webp" alt="Power and thermals page" loading="lazy" width="1320" height="860"><figcaption>Power &amp; Thermals</figcaption></figure>
-    <figure><img src="/assets/shots/onboarding-3.webp" alt="Onboarding: pick your tools" loading="lazy" width="860" height="628"><figcaption>Pick your tools</figcaption></figure>
-    <figure><img src="/assets/shots/clipboard.webp" alt="Clipboard history page" loading="lazy" width="1320" height="860"><figcaption>Clipboard</figcaption></figure>
-    <figure><img src="/assets/shots/hinge.webp" alt="Hinge page" loading="lazy" width="1320" height="860"><figcaption>Hinge</figcaption></figure>
-  </div>
-</section>
-
-<!-- PRINCIPLES -->
-<section class="principles">
-  <div class="sec-head">
-    <p class="eyebrow">How it's made</p>
-    <h2>Glass over aluminium.</h2>
-  </div>
-  <div class="pr-grid">
-    <article><b>01</b><h3>Feel first</h3><p>Every tool answers to touch: a finger, a slap, a hinge. Haptics confirm what your eyes don't need to.</p></article>
-    <article><b>02</b><h3>Quiet until needed</h3><p>Nothing on screen until you ask for it. Then it appears where your hands already are.</p></article>
-    <article><b>03</b><h3>Yours, and only yours</h3><p>No accounts, no analytics, no network calls. Everything stays on your Mac. The code is open.</p></article>
-    <article><b>04</b><h3>Always reversible</h3><p>Every switch turns off cleanly and puts macOS back exactly how it was.</p></article>
-  </div>
-</section>
-
-<!-- DOWNLOAD -->
-<section class="download" id="download">
-  <div class="dl glass">
-    <img src="/assets/icon-256.png" alt="" width="112" height="112" class="dl-icon">
-    <h2>Turn your Mac's superpowers on.</h2>
-    <p>Free and open source. One download, over twenty tools.</p>
-    <div class="cta center">
-      <a class="btn" id="dlBtn" href="https://github.com/RaksaOC/Tactile/releases/latest">Download Tactile</a>
-      <a class="btn ghost" href="https://github.com/RaksaOC/Tactile">Star on GitHub</a>
-    </div>
-    <p class="fine">macOS 14+ · Apple silicon · Not notarized yet: the first time, right-click Tactile.app and choose Open.</p>
+<section id="end" style="--h:330">
+  <div class="pin">
+    <h2 class="sr">Free</h2>
+    <p class="line lo" id="end-l" aria-hidden="true"></p>
+    <div class="end-c"><a class="pill huge" data-glass data-dl href="https://github.com/RaksaOC/Tactile/releases/latest"><span><b>Download for Mac</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12M6.500 11L12 16.500 17.500 11M5 20.500h14"/></svg></span></a></div>
+    <footer class="foot"><span id="ver">macOS 14+, Apple silicon</span><a href="https://github.com/RaksaOC/Tactile">GitHub</a></footer>
   </div>
 </section>
 </main>
 
-<footer class="foot">
-  <span><img src="/assets/icon-64.png" alt="" width="18" height="18"> Tactile</span>
-  <span>Made for fun, for my own Mac, and shared. Not affiliated with Apple.</span>
-  <a href="https://github.com/RaksaOC/Tactile">GitHub</a>
-</footer>
+<dialog class="dlg" id="dlg" aria-labelledby="dlg-t">
+  <div class="dlg-w">
+    <header><svg class="mark" viewBox="74 76 404 350" aria-hidden="true"><path fill="currentColor" d="M116 116H310.600A76 76 0 0 0 318 234V384A36 36 0 0 1 282 420H230A36 36 0 0 1 194 384V232H116A36 36 0 0 1 80 196V152A36 36 0 0 1 116 116Z"/><circle cx="362" cy="172" r="52" fill="#ff5a1f"/><path d="M418 92A98 98 0 0 1 418 252" fill="none" stroke="#ff5a1f" stroke-width="24" stroke-linecap="round"/></svg><h2 id="dlg-t">Before you install</h2><button class="dlg-x" type="button" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+    <div class="dlg-tabs" role="tablist" aria-label="Things to know"><button type="button" role="tab" id="dt0" aria-controls="dp0" aria-selected="true">First launch</button><button type="button" role="tab" id="dt1" aria-controls="dp1" aria-selected="false" tabindex="-1">Good to know</button><button type="button" role="tab" id="dt2" aria-controls="dp2" aria-selected="false" tabindex="-1">Legal</button></div>
+    <div class="dlg-b" data-lenis-prevent>
+      <div role="tabpanel" id="dp0" aria-labelledby="dt0" tabindex="0">
+        <ol>
+          <li><b>Drag Tactile to Applications</b><span>Open the downloaded file and drop the app in.</span></li>
+          <li><b>Open it once</b><span>macOS will block it, because Apple has not checked (notarized) this app.</span></li>
+          <li><b>Click Open Anyway</b><span>It’s in System Settings, under Privacy &amp; Security, near the bottom.</span></li>
+          <li><b>Allow Accessibility</b><span>The control pad, snapping and pasting need it. Camera, microphone, Bluetooth, location and calendar are asked for only by the tools that use them.</span></li>
+        </ol>
+        <p>Open Anyway skips a safety check, so use it only for apps you trust. You can <a href="https://github.com/RaksaOC/Tactile" target="_blank" rel="noopener">read all of Tactile’s code</a> first.</p>
+      </div>
+      <div role="tabpanel" id="dp1" aria-labelledby="dt1" tabindex="0" hidden>
+        <dl>
+          <dt>Similar apps can clash</dt><dd>Window snappers, mouse tools, clipboard managers, notch apps and menu bar hiders may want the same keys and gestures. If something acts up, turn off one of the two.</dd>
+          <dt>A shut Mac can get hot</dt><dd>Kept awake with the lid closed, it still makes heat and uses the battery. Don’t put it in a bag like that.</dd>
+          <dt>Slap gently</dt><dd>A light tap is enough. A hard hit can damage your Mac.</dd>
+          <dt>macOS updates may break things</dt><dd>The trackpad and some sensors are read in ways Apple doesn’t document, so a tool may stop working until Tactile is updated.</dd>
+          <dt>Your password, for one tool</dt><dd>Reliable closed-lid mode asks for it once, to add a rule that covers only two sleep commands. You can remove the rule in the app.</dd>
+          <dt>Copies are remembered</dt><dd>Clipboard history is kept on your Mac. Anything a password manager marks as private is skipped, but other secrets you copy are not.</dd>
+          <dt>Cleaning uses the Trash</dt><dd>Look through it before you empty it.</dd>
+        </dl>
+      </div>
+      <div role="tabpanel" id="dp2" aria-labelledby="dt2" tabindex="0" hidden>
+        <dl>
+          <dt>Open source, MIT licence</dt><dd>Free to use, change and share, as long as the licence notice stays with it. <a href="https://github.com/RaksaOC/Tactile" target="_blank" rel="noopener">Source on GitHub</a></dd>
+          <dt>No warranty</dt><dd>Tactile comes as it is, and you use it at your own risk. The authors are not liable for damage or lost data, as far as the law allows.</dd>
+          <dt>Privacy</dt><dd>No account and no analytics. What Tactile reads stays on your Mac. The only thing it fetches is album artwork, while Spotify is playing. This page asks GitHub for the newest version, and the download comes from GitHub.</dd>
+          <dt>Credits</dt><dd>This page is made with <a href="https://threejs.org" target="_blank" rel="noopener">three.js</a> and <a href="https://github.com/darkroomengineering/lenis" target="_blank" rel="noopener">Lenis</a> (MIT), and set in <a href="/assets/fonts/OFL.txt" target="_blank">Archivo</a> (SIL Open Font License).</dd>
+          <dt>Trademarks</dt><dd>Mac, MacBook, macOS and AirPods are trademarks of Apple Inc. Spotify is a trademark of Spotify AB. Tactile is independent, and neither company made or endorsed it.</dd>
+        </dl>
+      </div>
+    </div>
+    <footer><span id="dl-note" aria-live="polite">macOS 14+, Apple silicon</span><a class="dl-go" id="dl-go" href="https://github.com/RaksaOC/Tactile/releases/latest">Download</a></footer>
+  </div>
+</dialog>
+
 </body>
 </html>

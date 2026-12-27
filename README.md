@@ -1,12 +1,34 @@
+<picture><source media="(prefers-color-scheme: dark)" srcset="site/assets/mark-light.svg"><img src="site/assets/mark.svg" alt="" width="96"></picture>
+
 # Tactile
 
-**Your Mac has superpowers. Tactile turns them on.**
+**The only Mac utility app you will ever need.**
 
 A menu-bar app that turns a MacBook's trackpad, hinge, sensors, notch and menu bar into tools: a control pad on the trackpad, Windows 11-style window snapping, clipboard history with images and files, a living notch, closed-lid mode, menu bar stats and widgets, and more than a dozen sensor tools. One small app instead of ten. Everything lives in one window with a page per tool.
 
 **[Website](https://tactile.chanraksa.com)** · **[Download the latest DMG](https://github.com/RaksaOC/Tactile/releases/latest)** · Apple Silicon MacBook · macOS 14+
 
 ![Overview: every sensor, live](docs/images/overview.png)
+
+### Storage
+See what fills the disk, by group, then clean it by swiping: left for the bin, right to keep. The arrow keys and two fingers on the trackpad work too. Four piles are waiting after a scan:
+
+- **Big files**, 100 MB and up
+- **Duplicates**, compared by their full contents; one copy always stays, and APFS clones that would free nothing are left out
+- **Old downloads**, untouched for two months
+- **Leftovers**, caches of apps that are closed and build folders of projects that are quiet
+
+A swipe only decides. Nothing moves until you review the bin, every file is checked again before it goes, it goes to the Trash, and **Put back** undoes it. Photo, music and video libraries are never offered, and files that live only in iCloud are left alone. The scan runs on this Mac and only reads.
+
+![Storage](docs/images/storage.png)
+![Swiping](docs/images/storage-swipe.png)
+
+### Widgets
+**On the desktop and in Notification Center:** 23 widgets in 43 sizes, in three looks (Ink, Dawn, Paper): storage, clean up, system, battery, Wi‑Fi, devices, ports, clipboard, now playing, focus timer, awake, lid, slaps, light, control pad, window layouts, switches, and everything at once. Medium and larger ones have buttons. Right-click the desktop, choose Edit Widgets, then Tactile. macOS limits how often a widget may refresh, so numbers that drift, like processor load, are minutes old rather than live.
+
+**In the menu bar:** Storage, Control Pad, Window Layouts, Clipboard, Keep Awake, Lid Angle, Slap and Notch, each its own icon.
+
+![Widgets](docs/images/widgets.png)
 
 ### Welcome tour
 New installs open a short tour: what Tactile is, the control pad in action, a pick-your-tools step with the favourites already switched on, and the one permission it needs. Reopen it any time from the menu bar icon → Welcome Tour…
@@ -114,7 +136,7 @@ Download `Tactile-<version>.dmg` from Releases, open it and drag Tactile to Appl
 
 Requirements: Apple Silicon MacBook, macOS 14 or later.
 
-The app is not notarized, so on first launch macOS will block it. Right-click Tactile → Open, or run:
+The app is not notarized, so on first launch macOS will block it. Open it once, then go to System Settings → Privacy & Security and click **Open Anyway** near the bottom. Or run:
 
     xattr -dr com.apple.quarantine /Applications/Tactile.app
 
@@ -126,16 +148,28 @@ Then grant Accessibility (and any other permission a feature asks for) on the **
     ./scripts/build.sh          # builds, signs, installs ~/Applications/Tactile.app
     ./scripts/make_dmg.sh 1.0.0 # also packages dist/Tactile-1.0.0.dmg
 
-Diagnostics: `--sensortest` (reads every sensor), `--awaketest` (closed-lid mode checks), `--mousetest` (scroll handling checks), `--utilitytest DIR` (clipboard, stats and tweaks checks), `--windowtest DIR` (window snapping on a test window), `--screenshots DIR --onboarding-only`, `--screenshots DIR` (the README images), `--render-all DIR` (offscreen renders), `--probe 10`, `--selftest`.
+Diagnostics: `--sensortest` (reads every sensor), `--awaketest` (closed-lid mode checks), `--mousetest` (scroll handling checks), `--utilitytest DIR` (clipboard, stats and tweaks checks), `--windowtest DIR` (window snapping on a test window), `--screenshots DIR --onboarding-only`, `--tour` (open the welcome tour again), `--screenshots DIR` (the README images), `--render-all DIR` (offscreen renders), `--probe 10`, `--selftest`, `--storagetest DIR` (scanner and moving rules on made-up files), `--storagescan DIR` (time a scan), `--widgets DIR` (draw every Mac widget).
 
 Config: `~/Library/Application Support/Tactile/config.json` (new settings merge over defaults). Power history: `power-history.json` next to it. Alarm photos: `~/Pictures/Tactile Alarm`.
 
 ## Design
-Tactile's look is **glass over aluminium**: dark, machined surfaces, frosted glass layers with a bright top edge, soft coloured light behind, one blue-to-violet accent, and spring motion. Four rules:
+Tactile's look is **glass over aluminium**: machined surfaces, clear glass with a bright top edge, and a dawn behind it (tangerine, amber, cream and sky), with giant type, few words and spring motion. Four rules:
 
 1. **Feel first.** Every tool answers to touch: a finger, a slap, a hinge. Haptics confirm what your eyes don't need to.
 2. **Quiet until needed.** Nothing on screen until you ask for it, then it appears where your hands already are.
-3. **Yours, and only yours.** No accounts, no analytics, no network calls. Everything stays on your Mac.
+3. **Yours, and only yours.** No accounts and no analytics. What Tactile reads stays on your Mac; the only thing it fetches is album artwork, while Spotify is playing.
 4. **Always reversible.** Every switch turns off cleanly and puts macOS back exactly how it was.
 
-The website lives in `site/` (plain HTML, CSS and JS) and is served at [tactile.chanraksa.com](https://tactile.chanraksa.com).
+The website's sources are in `web/` (three.js, Lenis; `npm install && npm run build`), built into `site/` and served at [tactile.chanraksa.com](https://tactile.chanraksa.com).
+
+## Contributing
+`main` is protected: changes arrive through a pull request with one approval, and it can't be force-pushed or deleted. Branch off, open a pull request into `main`, and say how you checked it on a real MacBook.
+
+## Good to know
+- Other window snappers, mouse tools, clipboard managers, notch apps and menu bar hiders may want the same keys and gestures. If something acts up, turn off one of the two.
+- A Mac kept awake with its lid shut still makes heat. Don't put it in a bag like that.
+- The trackpad and some sensors are read through interfaces Apple doesn't document, so a macOS update can break a tool until Tactile is updated.
+- Tactile is independent. Mac, MacBook and macOS are trademarks of Apple Inc., which has not made or endorsed it.
+
+## License
+[MIT](LICENSE). The website uses three.js and Lenis (MIT) and the Archivo typeface (SIL Open Font License).

@@ -518,9 +518,8 @@ final class SnapPreview {
     func show(_ rect: NSRect) {
         if panel == nil {
             let p = overlayPanel(rect, clickable: false)
-            p.contentView = NSHostingView(rootView: RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color.accentColor.opacity(0.22))
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.accentColor.opacity(0.8), lineWidth: 2))
+            p.contentView = NSHostingView(rootView: Color.clear.panelGlass(14, tint: Dawn.tangerine.opacity(0.3))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Dawn.tangerine.opacity(0.8), lineWidth: 2))
                 .padding(4))
             panel = p
         }
@@ -579,6 +578,7 @@ final class SnapLayoutsBar {
         let rect = NSRect(x: screen.visibleFrame.midX - s.width / 2, y: screen.visibleFrame.maxY - s.height - 8, width: s.width, height: s.height)
         if panel == nil {
             let p = overlayPanel(rect, clickable: clickable, level: .popUpMenu)
+            p.appearance = NSAppearance(named: .darkAqua)
             p.contentView = NSHostingView(rootView: SnapBarView(model: model, pick: { [weak self] l, z in self?.picked(l, z) }))
             panel = p
         }
@@ -676,8 +676,7 @@ struct SnapBarView: View {
         }
         .padding(SnapLayoutsBar.padding)
         .padding(.bottom, -4)
-        .background(.ultraThickMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(0.12)))
+        .panelGlass(22)
         .environment(\.colorScheme, .dark)
     }
 }
@@ -695,7 +694,7 @@ struct LayoutTile: View {
                 ForEach(Array(layout.zones(portrait: portrait).enumerated()), id: \.offset) { i, u in
                     let r = CGRect(x: u.minX * g.size.width, y: u.minY * g.size.height, width: u.width * g.size.width, height: u.height * g.size.height).insetBy(dx: 2, dy: 2)
                     RoundedRectangle(cornerRadius: 5)
-                        .fill(highlighted == i ? Color.accentColor : Color.white.opacity(0.22))
+                        .fill(highlighted == i ? Dawn.tangerine : Color.white.opacity(0.22))
                         .frame(width: r.width, height: r.height)
                         .offset(x: r.minX, y: r.minY)
                         .onTapGesture { onPick?(i) }
@@ -772,8 +771,8 @@ struct AssistZoneView: View {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.ultraThinMaterial)
-            RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.accentColor.opacity(0.6), lineWidth: 2)
+            Color.clear.panelGlass(16)
+            RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Dawn.tangerine.opacity(0.6), lineWidth: 2)
             VStack(spacing: 10) {
                 Text("Choose a window").font(.headline)
                 ScrollView {

@@ -583,7 +583,7 @@ struct AwakePage: View {
             if off { awake.stopSession() } else { awake.startSession(minutes: minutes == 0 ? nil : minutes) }
         }
         .buttonStyle(.bordered)
-        .tint(active ? .accentColor : nil)
+        .tint(active ? Dawn.tangerine : nil)
     }
 
     static func format(_ t: TimeInterval) -> String {

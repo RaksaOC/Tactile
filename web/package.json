@@ -1,0 +1,12 @@
+{
+  "name": "tactile-web",
+  "private": true,
+  "type": "module",
+  "description": "Landing page for Tactile. Sources in src/, built into ../site",
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --minify --format=esm --target=es2022 --outfile=../site/app.js && esbuild src/style.css --bundle --minify --outfile=../site/style.css --external:/assets/*",
+    "dev": "esbuild src/main.js --bundle --sourcemap=inline --format=esm --target=es2022 --outfile=../site/app.js && cp src/style.css ../site/style.css"
+  },
+  "dependencies": { "lenis": "^1.2.1", "three": "^0.174.0" },
+  "devDependencies": { "@fontsource-variable/archivo": "^5.2.0", "esbuild": "^0.28.2" }
+}

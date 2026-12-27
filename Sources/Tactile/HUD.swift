@@ -67,6 +67,8 @@ final class HUDModel: ObservableObject {
 struct PadView: View {
     @ObservedObject var model: HUDModel
     var showTouches = true
+    /// On the glass panel the pad needs no plate of its own.
+    var plate = true
 
     var body: some View {
         let geo = PadGeometry(config: model.config, aspect: model.aspect)
@@ -76,10 +78,10 @@ struct PadView: View {
             let size = proxy.size
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: size.height * 0.07, style: .continuous)
-                    .fill(Color.white.opacity(0.06))
+                    .fill(Color.white.opacity(plate ? 0.06 : 0))
                     .overlay(
                         RoundedRectangle(cornerRadius: size.height * 0.07, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.18), lineWidth: 1)
+                            .strokeBorder(Color.white.opacity(plate ? 0.18 : 0), lineWidth: 1)
                     )
 
                 ForEach(0..<geo.cellCount, id: \.self) { i in
@@ -106,8 +108,8 @@ struct PadView: View {
                     Path { p in
                         p.addLines(model.path.map { PadGeometry.toView($0, size) })
                     }
-                    .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
-                    .shadow(color: .accentColor.opacity(0.6), radius: 6)
+                    .stroke(Dawn.tangerine, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+                    .shadow(color: Dawn.tangerine.opacity(0.6), radius: 6)
                     .opacity(model.pathOpacity)
                 }
 
@@ -141,7 +143,7 @@ struct PadView: View {
 private struct FingerCursor: View {
     var body: some View {
         ZStack {
-            Circle().fill(Color.accentColor.opacity(0.22)).frame(width: 34, height: 34)
+            Circle().fill(Dawn.tangerine.opacity(0.22)).frame(width: 34, height: 34)
             Circle().strokeBorder(Color.white.opacity(0.9), lineWidth: 2).frame(width: 34, height: 34)
             Circle().fill(Color.white).frame(width: 10, height: 10)
         }
@@ -157,7 +159,7 @@ private struct CellView: View {
 
     var body: some View {
         RoundedRectangle(cornerRadius: 12, style: .continuous)
-            .fill(highlighted ? Color.accentColor.opacity(0.55)
+            .fill(highlighted ? Dawn.tangerine.opacity(0.55)
                   : hovered ? Color.white.opacity(0.2)
                   : Color.white.opacity(action.kind == .none ? 0.03 : 0.08))
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -210,9 +212,9 @@ private struct EdgeView: View {
                 Capsule().fill(Color.white.opacity(active ? 0.16 : 0.07))
                 if function.isContinuous, let v = value {
                     if edge.isVertical {
-                        VStack { Spacer(minLength: 0); Capsule().fill(Color.accentColor.opacity(0.85)).frame(height: max(s.height * v, s.width)) }
+                        VStack { Spacer(minLength: 0); Capsule().fill(Dawn.tangerine.opacity(0.85)).frame(height: max(s.height * v, s.width)) }
                     } else {
-                        HStack { Capsule().fill(Color.accentColor.opacity(0.85)).frame(width: max(s.width * v, s.height)); Spacer(minLength: 0) }
+                        HStack { Capsule().fill(Dawn.tangerine.opacity(0.85)).frame(width: max(s.width * v, s.height)); Spacer(minLength: 0) }
                     }
                 }
                 Group {
@@ -262,7 +264,7 @@ struct VisualEffect: NSViewRepresentable {
     func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
 }
 
-private struct HUDRoot: View {
+struct HUDRoot: View {
     @ObservedObject var model: HUDModel
 
     var body: some View {
@@ -275,12 +277,10 @@ private struct HUDRoot: View {
             }
             .font(.system(size: 12, design: .rounded))
             .foregroundStyle(.white)
-            PadView(model: model)
+            PadView(model: model, plate: false)
         }
         .padding(16)
-        .background(VisualEffect())
-        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(Color.white.opacity(0.12)))
+        .panelGlass(30)
         .environment(\.colorScheme, .dark)
     }
 }
@@ -302,6 +302,7 @@ final class HUDController {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
+        panel.appearance = NSAppearance(named: .darkAqua) // white symbols, so dark glass
         let host = NSHostingView(rootView: HUDRoot(model: model))
         host.wantsLayer = true
         host.layer?.backgroundColor = .clear

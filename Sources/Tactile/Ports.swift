@@ -42,9 +42,9 @@ struct PortState: Identifiable, Equatable {
         switch role {
         case .none: return .gray
         case .power: return .green
-        case .display: return .purple
-        case .data: return .blue
-        case .audio: return .pink
+        case .display: return Dawn.amber
+        case .data: return Dawn.sky
+        case .audio: return Dawn.tangerine
         case .storage: return .orange
         }
     }
@@ -78,6 +78,7 @@ final class PortMonitor: ObservableObject {
     @Published private(set) var battery = BatteryInfo()
     private var timer: Timer?
     private var primed = false
+    private var demo = false
 
     func start() {
         refresh()
@@ -86,6 +87,7 @@ final class PortMonitor: ObservableObject {
 
     /// Sample data for offscreen design renders (`--render-all`).
     func loadDemo() {
+        demo = true
         var b = BatteryInfo()
         b.percent = 73; b.charging = true; b.external = true; b.voltage = 12.6; b.amperage = 3.1; b.cycles = 921; b.health = 74
         b.adapterWatts = 140; b.adapterVolts = 28; b.adapterAmps = 5; b.adapterName = "Apple 140W USB-C Power Adapter"; b.inputWatts = 61.4
@@ -106,6 +108,7 @@ final class PortMonitor: ObservableObject {
     }
 
     func refresh() {
+        if demo { return }
         let bat = readBattery()
         var new = readPorts(battery: bat)
         new.append(readHeadphones())
@@ -454,7 +457,7 @@ struct PortsView: View {
 
                 BatteryStrip(battery: monitor.battery)
                     .frame(width: min(geo.size.width - 80, 820))
-                    .position(x: geo.size.width / 2, y: laptop.maxY + 62)
+                    .position(x: geo.size.width / 2, y: max(laptop.maxY + 62, (layout.values.map(\.maxY).max() ?? 0) + 56)) // below the longest card
 
                 Text("Ports")
                     .font(.system(size: 22, weight: .bold, design: .rounded))
@@ -475,7 +478,7 @@ struct PortsView: View {
             var cursor = laptop.minY - 30
             let x = side < 0 ? 20 : width - 20 - colW
             for p in items {
-                let h = CGFloat(62 + 19 * p.details.count + (p.transports.isEmpty ? 0 : 16))
+                let h = CGFloat(60 + 22 * p.details.count + (p.transports.isEmpty ? 0 : 21))
                 let ideal = laptop.minY + laptop.height * slot(for: p).depth - h / 2
                 let y = max(cursor, ideal)
                 out[p.id] = CGRect(x: x, y: y, width: colW, height: h)
