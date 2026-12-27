@@ -44,6 +44,7 @@ Live activities in the closed notch:
 | Page | What it does |
 |---|---|
 | Control Pad | Hold Right ⌥: the trackpad becomes edge sliders, buttons and drawn shapes |
+| Mouse & Scroll | Reverse the mouse wheel and trackpad separately, linear or smooth wheel scrolling, modifier keys while scrolling (sideways, slow, fast, zoom), pointer acceleration off or custom, back/forward buttons in every app, middle-button drag scrolling, button actions, double-click filter, per-app exceptions |
 | Notch | Dynamic-Island notch: music, HUDs, charger/ports/Bluetooth (with AirPods battery) activities, alarm & metronome status, disk LED, shelf, mirror, calendar, stats |
 | Awake & Lid | Closed-lid mode: shut the lid and keep working on an external display, on battery or power, with no interruption when the charger is plugged in or out. Keep-awake sessions (timed, or while an app runs or a display is connected). Fail-safes: battery limit, heat, sleep when the lid is shut with no display, and a watchdog if the app dies |
 | Slap | Slap the Mac for sounds; single/double/triple slap actions |
@@ -88,6 +89,6 @@ Then grant Accessibility (and any other permission a feature asks for) on the **
     ./scripts/build.sh          # builds, signs, installs ~/Applications/Tactile.app
     ./scripts/make_dmg.sh 1.0.0 # also packages dist/Tactile-1.0.0.dmg
 
-Diagnostics: `--sensortest` (reads every sensor), `--awaketest` (closed-lid mode checks), `--screenshots DIR` (the README images), `--render-all DIR` (offscreen renders), `--probe 10`, `--selftest`.
+Diagnostics: `--sensortest` (reads every sensor), `--awaketest` (closed-lid mode checks), `--mousetest` (scroll handling checks), `--screenshots DIR` (the README images), `--render-all DIR` (offscreen renders), `--probe 10`, `--selftest`.
 
 Config: `~/Library/Application Support/Tactile/config.json` (new settings merge over defaults). Power history: `power-history.json` next to it. Alarm photos: `~/Pictures/Tactile Alarm`.

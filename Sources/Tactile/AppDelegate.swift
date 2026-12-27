@@ -77,6 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         SPUStream.gyroscope.shutdown()
         PowerLab.shared.save()
         AwakeController.shared.shutdown()
+        MouseController.shared.shutdown()
     }
 
     // MARK: Hardware features
@@ -106,6 +107,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NetworkLab.shared.start()
         DiskMonitor.shared.start()
         AwakeController.shared.start()
+        MouseController.shared.start()
         AwakeController.shared.$engaged.combineLatest(AwakeController.shared.$session.map { $0 != nil })
             .removeDuplicates { $0 == $1 }.receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.updateStatusIcon() }.store(in: &cancellables)

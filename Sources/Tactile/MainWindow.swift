@@ -9,7 +9,7 @@ import SwiftUI
 
 enum Page: String, CaseIterable, Identifiable, Hashable {
     case overview
-    case controlPad, notch, awake, slap, knock, hinge
+    case controlPad, mouse, notch, awake, slap, knock, hinge
     case motion, light, force, sound, camera, haptics
     case ports, power, bluetooth, network, disks
     case general
@@ -20,6 +20,7 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .overview: return "Overview"
         case .controlPad: return "Control Pad"
+        case .mouse: return "Mouse & Scroll"
         case .notch: return "Notch"
         case .awake: return "Awake & Lid"
         case .slap: return "Slap"
@@ -44,6 +45,7 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .overview: return "square.grid.2x2.fill"
         case .controlPad: return "rectangle.and.hand.point.up.left.fill"
+        case .mouse: return "computermouse.fill"
         case .notch: return "rectangle.topthird.inset.filled"
         case .awake: return "cup.and.saucer.fill"
         case .slap: return "hand.raised.fill"
@@ -68,6 +70,7 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .overview: return .gray
         case .controlPad: return .blue
+        case .mouse: return Color(red: 0.35, green: 0.42, blue: 0.95)
         case .notch: return .black
         case .awake: return Color(red: 0.78, green: 0.52, blue: 0.3)
         case .slap: return .orange
@@ -90,7 +93,7 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
 
     static let sections: [(String, [Page])] = [
         ("", [.overview]),
-        ("Tools", [.controlPad, .notch, .awake, .slap, .knock, .hinge]),
+        ("Tools", [.controlPad, .mouse, .notch, .awake, .slap, .knock, .hinge]),
         ("Sensors", [.motion, .light, .force, .sound, .camera, .haptics]),
         ("Hardware", [.ports, .power, .bluetooth, .network, .disks]),
         ("", [.general]),
@@ -169,6 +172,7 @@ struct MainView: View {
                 switch model.page ?? .overview {
                 case .overview: OverviewPage(go: { model.page = $0 })
                 case .controlPad: ControlPadPage(store: store)
+                case .mouse: MousePage(store: store)
                 case .notch: NotchPage(store: store)
                 case .awake: AwakePage(store: store)
                 case .slap: SlapPage(store: store)

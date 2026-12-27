@@ -165,6 +165,42 @@ if CommandLine.arguments.contains("--awaketest") {
     exit(0)
 }
 
+if CommandLine.arguments.contains("--mousetest") {
+    for d in PointerTuner.shared.devices() { print("device:", d.name, d.transport, d.builtIn ? "built-in" : "", d.acceleration.map { String(format: "accel %.4f", $0) } ?? "") }
+    func wheel(_ lines: Int32, continuous: Bool = false, flags: CGEventFlags = []) -> CGEvent {
+        let e = CGEvent(scrollWheelEvent2Source: nil, units: continuous ? .pixel : .line, wheelCount: 2, wheel1: lines, wheel2: 0, wheel3: 0)!
+        e.setIntegerValueField(.scrollWheelEventIsContinuous, value: continuous ? 1 : 0)
+        e.flags = flags
+        return e
+    }
+    func show(_ label: String, _ e: CGEvent?) {
+        guard let e else { print(label, "→ swallowed"); return }
+        print(label, "→ line", e.getIntegerValueField(.scrollWheelEventDeltaAxis1), e.getIntegerValueField(.scrollWheelEventDeltaAxis2),
+              "fixed", e.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1), e.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2),
+              "point", e.getIntegerValueField(.scrollWheelEventPointDeltaAxis1), e.getIntegerValueField(.scrollWheelEventPointDeltaAxis2),
+              "shift:", e.flags.contains(.maskShift))
+    }
+    let m = MouseController.shared
+    var keep: [CGEvent] = []
+    func run(_ e: CGEvent, _ c: MouseConfig) -> CGEvent? { keep.append(e); return m.scroll(e, c) == nil ? nil : e }
+    var c = MouseConfig()
+    show("system, wheel up 1        ", run(wheel(1), c))
+    c.wheelReverseVertical = true
+    show("reverse wheel, up 1       ", run(wheel(1), c))
+    show("reverse wheel, trackpad 30", run(wheel(30, continuous: true), c))
+    c.wheelReverseVertical = false; c.wheelMode = .lines; c.wheelLines = 3
+    show("3 lines, wheel down 1     ", run(wheel(-1), c))
+    c.wheelMode = .pixels; c.wheelPixels = 48
+    show("48 px, wheel up 1         ", run(wheel(1), c))
+    c.wheelMode = .system; c.modShift = .sideways
+    show("shift sideways, up 1      ", run(wheel(1, flags: .maskShift), c))
+    c.modOption = .block
+    show("option blocks             ", run(wheel(1, flags: .maskAlternate), c))
+    c.trackpadReverseVertical = true
+    show("reverse trackpad 30       ", run(wheel(30, continuous: true), c))
+    exit(0)
+}
+
 if CommandLine.arguments.contains("--selftest") { exit(SelfTest.run()) }
 
 let app = NSApplication.shared

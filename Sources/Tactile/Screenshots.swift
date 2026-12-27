@@ -3,7 +3,7 @@ import AppKit
 /// `--screenshots DIR`: runs the app normally, then opens the main window on
 /// each page and saves what it draws. Used for the README images.
 enum Screenshotter {
-    static let pages: [Page] = [.overview, .awake, .ports, .power, .motion, .hinge, .slap, .haptics, .network]
+    static let pages: [Page] = [.overview, .mouse, .awake, .ports, .power, .motion, .hinge, .slap, .haptics, .network]
 
     static func runIfRequested() {
         guard let i = CommandLine.arguments.firstIndex(of: "--screenshots"), i + 1 < CommandLine.arguments.count else { return }

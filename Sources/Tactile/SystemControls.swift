@@ -306,6 +306,8 @@ enum ActionRunner {
         case .focusTimer: FocusTimer.shared.start(minutes: 25)
         case .toggleAwake: AwakeController.shared.toggleSession()
         case .toggleClosedLid: ConfigStore.shared.config.awake.closedLid.toggle()
+        case .navigateBack: KeySender.press(33, flags: .maskCommand)
+        case .navigateForward: KeySender.press(30, flags: .maskCommand)
         }
     }
 

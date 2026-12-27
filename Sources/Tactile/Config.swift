@@ -118,6 +118,7 @@ enum ActionKind: String, Codable, CaseIterable, Identifiable {
     case screenSaver, toggleNotch, showPorts
     case hapticTime, armAlarm, toggleDarkMode, focusTimer
     case toggleAwake, toggleClosedLid
+    case navigateBack, navigateForward
 
     var id: String { rawValue }
 
@@ -151,6 +152,8 @@ enum ActionKind: String, Codable, CaseIterable, Identifiable {
         case .focusTimer: return "Start 25-min Focus Timer"
         case .toggleAwake: return "Keep Awake On / Off"
         case .toggleClosedLid: return "Closed-Lid Mode On / Off"
+        case .navigateBack: return "Back (⌘[)"
+        case .navigateForward: return "Forward (⌘])"
         }
     }
 
@@ -184,6 +187,8 @@ enum ActionKind: String, Codable, CaseIterable, Identifiable {
         case .focusTimer: return "timer"
         case .toggleAwake: return "cup.and.saucer.fill"
         case .toggleClosedLid: return "laptopcomputer.and.arrow.down"
+        case .navigateBack: return "chevron.backward"
+        case .navigateForward: return "chevron.forward"
         }
     }
 
@@ -540,6 +545,7 @@ struct Config: Codable, Equatable {
     var network = NetworkConfig()
     var disks = DiskConfig()
     var awake = AwakeConfig()
+    var mouse = MouseConfig()
 
     static let defaultButtons: [PadAction] = [
         PadAction(.playPause), PadAction(.missionControl), PadAction(.screenshot),
