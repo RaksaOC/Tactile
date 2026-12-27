@@ -340,7 +340,7 @@ function run() {
   /* ---------- every frame ---------- */
   const dC = new THREE.Quaternion(), dA = { p: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Vector3() }, dB = { p: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Vector3() };
   const v3 = new THREE.Vector3(), glassEls = $$('[data-glass]'), GL = { win: [0.05, 0, 0], dock: [0.10, 2.2, 0], pill: [-0.62, 2, 0] }; let last = performance.now(), cur = null, hidden = 0;
-  // Before the page opens, every scene is drawn once behind the blurred picture (#boot), so nothing has to be built while scrolling
+  // Before the page opens, every scene is drawn once behind the loading screen (#boot), so nothing has to be built while scrolling
   const WARM = [0.1, 0.8, 1.2, 1.7, 2.1, 2.5, 2.8, 3.2, 3.8, 4.3, 5, 5.6, 6.2, 6.8, 7.3, 7.9, 8.3, 8.8, 9.3, 9.7, 10.2, 11, 11.7, 12.1, 12.6, 13.2, 13.8, 14.4, 15, 15.7, 16.1, 16.35, 16.7, 17.2, 17.8, 18.1, 18.5, 18.9, 19.5, 20.2, 20.7, 21]; let warm = document.documentElement.classList.contains('boot') ? 0 : -1, warmAt = 0;
   if (warm === 0) lenis?.stop();
   const wt = () => { // the place on the page to draw while warming, or null
