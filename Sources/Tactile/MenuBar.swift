@@ -415,13 +415,13 @@ struct StatDetail: View {
             switch kind {
             case .cpu:
                 row("Total", String(format: "%.0f%%", s.cpu * 100))
-                Sparkline(values: s.cpuHistory, range: 0...1, color: .blue).frame(height: 36)
+                Sparkline(values: s.cpuHistory, range: 0...1, color: Dawn.sky).frame(height: 36)
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 3), count: 8), spacing: 3) {
                     ForEach(Array(s.cores.enumerated()), id: \.offset) { _, v in
                         GeometryReader { g in
                             ZStack(alignment: .bottom) {
                                 RoundedRectangle(cornerRadius: 2).fill(Color.secondary.opacity(0.15))
-                                RoundedRectangle(cornerRadius: 2).fill(Color.blue).frame(height: g.size.height * v)
+                                RoundedRectangle(cornerRadius: 2).fill(Dawn.sky).frame(height: g.size.height * v)
                             }
                         }
                         .frame(height: 26)
@@ -430,7 +430,7 @@ struct StatDetail: View {
                 processes(s.topCPU) { String(format: "%.1f%%", $0.cpu * 100) }
             case .gpu:
                 row("Utilization", String(format: "%.0f%%", s.gpu * 100))
-                Sparkline(values: s.gpuHistory, range: 0...1, color: .purple).frame(height: 36)
+                Sparkline(values: s.gpuHistory, range: 0...1, color: Dawn.amber).frame(height: 36)
             case .memory:
                 row("Used", "\(StatsSampler.bytes(s.memUsed)) of \(StatsSampler.bytes(s.memTotal))")
                 MeterBar(value: s.memTotal > 0 ? s.memUsed / s.memTotal : 0, color: s.memPressure > 0.9 ? .red : (s.memPressure > 0.5 ? .orange : .green))
@@ -498,7 +498,7 @@ struct MenuBarPage: View {
                             Text(k.label).font(.caption)
                         }
                         .frame(width: 70, height: 64)
-                        .background(RoundedRectangle(cornerRadius: 10).fill(on ? Color.accentColor.opacity(0.5) : Color.white.opacity(0.07)))
+                        .background(RoundedRectangle(cornerRadius: 10).fill(on ? Dawn.tangerine.opacity(0.5) : Color.white.opacity(0.07)))
                         .foregroundStyle(.white)
                     }
                     .buttonStyle(.plain)

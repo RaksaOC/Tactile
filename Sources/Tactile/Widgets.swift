@@ -4,11 +4,12 @@ import SwiftUI
 
 /// Feature widgets: one menu bar item per Tactile feature, each with its own quick controls.
 enum MenuWidget: String, Codable, CaseIterable, Identifiable {
-    case controlPad, windows, clipboard, awake, hinge, slap, notch
+    case storage, controlPad, windows, clipboard, awake, hinge, slap, notch
     var id: String { rawValue }
 
     var label: String {
         switch self {
+        case .storage: return "Storage"
         case .controlPad: return "Control Pad"
         case .windows: return "Window Layouts"
         case .clipboard: return "Clipboard"
@@ -21,6 +22,7 @@ enum MenuWidget: String, Codable, CaseIterable, Identifiable {
 
     var symbol: String {
         switch self {
+        case .storage: return "internaldrive"
         case .controlPad: return "hand.tap"
         case .windows: return "rectangle.split.2x2"
         case .clipboard: return "doc.on.clipboard"
@@ -33,6 +35,7 @@ enum MenuWidget: String, Codable, CaseIterable, Identifiable {
 
     var blurb: String {
         switch self {
+        case .storage: return "Free space, what fills it, and piles to clean"
         case .controlPad: return "Turn the control pad on or off"
         case .windows: return "Snap the front window into a layout"
         case .clipboard: return "Open clipboard history in one click"
@@ -59,6 +62,7 @@ final class WidgetsController: NSObject, NSMenuDelegate {
         AwakeController.shared.objectWillChange.receive(on: RunLoop.main).sink { [weak self] in
             DispatchQueue.main.async { self?.refresh() }
         }.store(in: &cancellables)
+        StorageLab.shared.$free.removeDuplicates().receive(on: RunLoop.main).sink { [weak self] _ in self?.refresh(only: .storage) }.store(in: &cancellables)
         HingeController.shared.model.$angle
             .map { ($0 / 2).rounded() * 2 }.removeDuplicates()
             .throttle(for: .milliseconds(250), scheduler: RunLoop.main, latest: true)
@@ -103,6 +107,7 @@ final class WidgetsController: NSObject, NSMenuDelegate {
                 let a = AwakeController.shared
                 symbol = a.engaged || a.session != nil ? "cup.and.saucer.fill" : "cup.and.saucer"
                 if c.awake.closedLid { symbol = "laptopcomputer.and.arrow.down" }
+            case .storage: title = " " + Bytes.text(StorageLab.shared.free)
             case .hinge:
                 let angle = HingeController.shared.model.angle
                 title = angle > 0 ? String(format: " %.0f°", angle) : ""
@@ -144,6 +149,7 @@ final class WidgetsController: NSObject, NSMenuDelegate {
         let page: Page = {
             switch MenuWidget(rawValue: item.representedObject as? String ?? "") {
             case .controlPad: return .controlPad
+            case .storage: return .storage
             case .windows: return .windows
             case .awake: return .awake
             case .hinge: return .hinge
@@ -167,6 +173,7 @@ struct WidgetMenuView: View {
         VStack(alignment: .leading, spacing: 10) {
             Label(widget.label, systemImage: widget.symbol).font(.headline)
             switch widget {
+            case .storage: StorageMenu(dismiss: dismiss)
             case .controlPad:
                 Toggle("Control pad", isOn: $store.config.enabled)
                 Text("Hold \(store.config.trigger.label) and touch the trackpad to bring it up.").font(.caption).foregroundStyle(.secondary)
@@ -193,7 +200,7 @@ struct WidgetMenuView: View {
                             if minutes < 0 { awake.stopSession() } else { awake.startSession(minutes: minutes == 0 ? nil : minutes) }
                         }
                         .buttonStyle(.bordered)
-                        .tint(selected ? .accentColor : nil)
+                        .tint(selected ? Dawn.tangerine : nil)
                     }
                 }
                 if let r = awake.remaining { Text("Awake for \(AwakePage.format(r)) more").font(.caption).foregroundStyle(.secondary) }
@@ -219,11 +226,39 @@ struct WidgetMenuView: View {
                 EmptyView()
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     static func place(_ layout: SnapLayout, _ zone: Int) {
         guard let w = AXWindow.focused(), let f = AXWindow.frame(w), let screen = AXWindow.screen(for: f) else { return }
         let zones = layout.zones(portrait: screen.visibleFrame.height > screen.visibleFrame.width)
         WindowManager.shared.snap(w, to: WindowManager.shared.rect(zones[zone], in: AXWindow.toAX(screen.visibleFrame)))
+    }
+}
+
+/// Storage in the menu bar: the bar, the biggest groups and the piles.
+struct StorageMenu: View {
+    let dismiss: () -> Void
+    @ObservedObject private var lab = StorageLab.shared
+    var body: some View {
+        let f = Bytes.split(lab.free)
+        HStack(alignment: .firstTextBaseline, spacing: 5) { Text(f.0).font(.giant(38)).tracking(-1); Text("\(f.1) free").font(.system(size: 14, weight: .bold)); Spacer(); Text("of \(Bytes.text(lab.total))").font(.caption).foregroundStyle(.secondary) }
+        StorageBar(groups: lab.groups, free: lab.free, total: lab.total, busy: lab.scanning).frame(height: 18).background(RoundedRectangle(cornerRadius: 12).fill(Color.primary.opacity(0.1)))
+        ForEach(Array(lab.groups.prefix(4).enumerated()), id: \.element.id) { i, g in
+            HStack(spacing: 8) { RoundedRectangle(cornerRadius: 3).fill(StorageBar.color(i)).frame(width: 10, height: 10); Text(g.name); Spacer(); Text(Bytes.text(g.bytes)).monospacedDigit().foregroundStyle(.secondary) }.font(.system(size: 12))
+        }
+        if lab.scan == nil || lab.scanning {
+            Button(lab.scanning ? "Scanning…" : "Scan") { lab.startScan() }.disabled(lab.scanning)
+        } else {
+            Divider()
+            ForEach(PileKind.allCases) { k in
+                let p = lab.pile(k)
+                if !p.isEmpty {
+                    Button { dismiss(); StorageNav.shared.review = false; StorageNav.shared.pile = k; DispatchQueue.main.async { MainWindow.shared.show(.storage) } } label: {
+                        HStack(spacing: 8) { Image(systemName: k.symbol).foregroundStyle(Dawn.tangerine).frame(width: 18); Text(k.label).fontWeight(.semibold); Spacer(); Text("\(p.count) · \(Bytes.text(p.reduce(0) { $0 + $1.bytes }))").monospacedDigit().foregroundStyle(.secondary); Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.secondary) }.font(.system(size: 12)).contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                }
+            }
+        }
     }
 }

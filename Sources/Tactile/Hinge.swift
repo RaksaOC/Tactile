@@ -191,6 +191,7 @@ final class HingeController {
         guard let screen = builtInScreen ?? NSScreen.main else { return }
         if anglePanel == nil {
             let p = makeOverlayPanel(frame: NSRect(x: 0, y: 0, width: 300, height: 230), level: NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.overlayWindow))))
+            p.appearance = NSAppearance(named: .darkAqua)
             p.contentView = NSHostingView(rootView: AngleCard(model: model))
             anglePanel = p
         }
@@ -247,7 +248,7 @@ private struct FadeView: View {
     }
 }
 
-private struct AngleCard: View {
+struct AngleCard: View {
     @ObservedObject var model: HingeModel
 
     private var posture: String {
@@ -277,9 +278,7 @@ private struct AngleCard: View {
         }
         .padding(20)
         .frame(width: 280, height: 210)
-        .background(VisualEffect())
-        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(Color.white.opacity(0.12)))
+        .panelGlass(30)
         .environment(\.colorScheme, .dark)
         .padding(10)
     }
@@ -303,14 +302,14 @@ struct HingeDiagram: View {
             let a = Angle.degrees(-min(max(angle, 0), 180))
             var arc = Path()
             arc.addArc(center: hinge, radius: 34, startAngle: .degrees(0), endAngle: a, clockwise: true)
-            ctx.stroke(arc, with: .color(.accentColor), style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: [2, 5]))
+            ctx.stroke(arc, with: .color(Dawn.tangerine), style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: [2, 5]))
             // Lid (rotates from lying on the base, counter-clockwise)
             let rad = min(max(angle, 0), 180) * .pi / 180
             let tip = CGPoint(x: hinge.x + cos(rad) * lid, y: hinge.y - sin(rad) * lid)
             var l = Path()
             l.move(to: hinge)
             l.addLine(to: tip)
-            ctx.stroke(l, with: .linearGradient(Gradient(colors: [.white, .accentColor]), startPoint: hinge, endPoint: tip),
+            ctx.stroke(l, with: .linearGradient(Gradient(colors: [.white, Dawn.tangerine]), startPoint: hinge, endPoint: tip),
                        style: StrokeStyle(lineWidth: 7, lineCap: .round))
             // Screen glow on the lid's inner face
             ctx.fill(Path(ellipseIn: CGRect(x: hinge.x - 6, y: hinge.y - 6, width: 12, height: 12)), with: .color(.white))

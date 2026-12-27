@@ -380,17 +380,14 @@ final class ClipboardPanel: NSObject, NSWindowDelegate {
         model.selection = 0
         if panel == nil {
             let p = KeyablePanel(contentRect: NSRect(x: 0, y: 0, width: 440, height: 520),
-                                 styleMask: [.nonactivatingPanel, .titled, .fullSizeContentView], backing: .buffered, defer: false)
-            p.titleVisibility = .hidden
-            p.titlebarAppearsTransparent = true
+                                 styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
+            p.isOpaque = false
+            p.backgroundColor = .clear // the glass is the window
             p.isMovableByWindowBackground = true
             p.level = .popUpMenu
             p.hidesOnDeactivate = false
             p.isReleasedWhenClosed = false
             p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
-            p.standardWindowButton(.closeButton)?.isHidden = true
-            p.standardWindowButton(.miniaturizeButton)?.isHidden = true
-            p.standardWindowButton(.zoomButton)?.isHidden = true
             p.delegate = self
             p.contentView = NSHostingView(rootView: ClipboardPopup(model: model, history: .shared, pick: { [weak self] in self?.pick($0) }))
             panel = p
@@ -482,7 +479,7 @@ struct ClipboardPopup: View {
                     .onChange(of: model.query) { model.selection = 0 }
                 Text("\(list.count)").font(.caption).foregroundStyle(.secondary)
             }
-            .padding(.horizontal, 14).padding(.top, 30).padding(.bottom, 10)
+            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 12)
             Divider()
             if list.isEmpty {
                 VStack(spacing: 8) {
@@ -506,7 +503,7 @@ struct ClipboardPopup: View {
                                     }
                             }
                         }
-                        .padding(6)
+                        .padding(8)
                     }
                     .onChange(of: model.selection) {
                         if list.indices.contains(model.selection) { proxy.scrollTo(list[model.selection].id) }
@@ -520,7 +517,7 @@ struct ClipboardPopup: View {
             .padding(8)
         }
         .frame(width: 440, height: 520)
-        .background(.regularMaterial)
+        .panelGlass(26)
         .onAppear { searchFocused = true }
     }
 
@@ -557,7 +554,7 @@ struct ClipRow: View {
             }
         }
         .padding(8)
-        .background(RoundedRectangle(cornerRadius: 8).fill(selected ? Color.accentColor.opacity(0.35) : Color.clear))
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(selected ? Dawn.tangerine.opacity(0.35) : Color.clear))
         .contentShape(Rectangle())
     }
 

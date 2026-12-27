@@ -8,11 +8,13 @@ VERSION="${TACTILE_VERSION:-1.1.0}"
 BUILD="${TACTILE_BUILD:-3}"
 IDENTITY="${HOLDPAD_SIGN_IDENTITY:-$(security find-identity -v -p codesigning | awk -F'"' '/Apple Development/{print $2; exit}')}"
 
-swift build -c release --arch arm64
+# TACTILE_CONFIG=debug builds much faster while working on it.
+CONFIG="${TACTILE_CONFIG:-release}"
+swift build -c "$CONFIG" --arch arm64
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp .build/release/Tactile "$APP/Contents/MacOS/Tactile"
+cp ".build/$CONFIG/Tactile" "$APP/Contents/MacOS/Tactile"
 
 if [[ ! -f Resources/AppIcon.icns ]]; then
   ICONDIR=$(mktemp -d)/AppIcon.iconset; mkdir -p "$ICONDIR"
@@ -39,6 +41,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleVersion</key><string>$BUILD</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
+  <key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>local.tactile.Tactile</string><key>CFBundleURLSchemes</key><array><string>tactile</string></array></dict></array>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSCameraUsageDescription</key><string>The camera powers the notch mirror, presence detection, hand gestures, posture reminders and theft-alarm photos. Frames are analysed on this Mac and never stored, except alarm photos.</string>
   <key>NSMicrophoneUsageDescription</key><string>Tactile listens for claps and whistles and shows a noise meter. Audio is analysed live and never recorded.</string>
@@ -50,6 +53,35 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>NSAppleEventsUsageDescription</key><string>Tactile reads what is playing in Music and Spotify to show it in the notch, and switches Dark Mode with the room's light.</string>
 </dict></plist>
 PLIST
+
+# The Mac widgets
+EXT="$APP/Contents/PlugIns/TactileWidgets.appex"
+mkdir -p "$EXT/Contents/MacOS"
+cp ".build/$CONFIG/TactileWidgets" "$EXT/Contents/MacOS/TactileWidgets"
+cat > "$EXT/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleIdentifier</key><string>local.tactile.Tactile.Widgets</string>
+  <key>CFBundleName</key><string>TactileWidgets</string>
+  <key>CFBundleDisplayName</key><string>Tactile</string>
+  <key>CFBundleExecutable</key><string>TactileWidgets</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundlePackageType</key><string>XPC!</string>
+  <key>CFBundleSupportedPlatforms</key><array><string>MacOSX</string></array>
+  <key>CFBundleShortVersionString</key><string>$VERSION</string>
+  <key>CFBundleVersion</key><string>$BUILD</string>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>NSExtension</key><dict><key>NSExtensionPointIdentifier</key><string>com.apple.widgetkit-extension</string></dict>
+</dict></plist>
+PLIST
+# SwiftPM stamps the oldest system as the SDK; say which one it really was
+# (without this macOS runs the app in its old look: no Liquid Glass anywhere).
+SDK_VERSION="$(env -u SDKROOT xcrun --sdk macosx --show-sdk-version)"
+for BIN in "$APP/Contents/MacOS/Tactile" "$EXT/Contents/MacOS/TactileWidgets"; do
+  xcrun vtool -set-build-version macos 14.0 "$SDK_VERSION" -replace -output "$BIN" "$BIN"
+done
+codesign --force --sign "${IDENTITY:--}" --entitlements Resources/Widgets.entitlements "$EXT"
 
 if [[ -n "$IDENTITY" ]]; then
   codesign --force --sign "$IDENTITY" "$APP"

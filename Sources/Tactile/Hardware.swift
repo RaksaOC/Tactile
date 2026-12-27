@@ -116,7 +116,7 @@ final class PowerLab: ObservableObject {
             return ("Charger at its limit", String(format: "Drawing %.0f of %d W. A bigger adapter would charge faster.", using, b.adapterWatts), .yellow)
         }
         if !b.charging, b.percent >= 79, b.percent < 100 {
-            return ("Holding charge", "macOS is pausing charging (optimized charging or a charge limit) to protect the battery.", .blue)
+            return ("Holding charge", "macOS is pausing charging (optimized charging or a charge limit) to protect the battery.", Dawn.sky)
         }
         return ("Charger is healthy", String(format: "Rated %d W at %.0f V; the Mac is drawing %.0f W.", b.adapterWatts, b.adapterVolts, using), .green)
     }
@@ -205,7 +205,15 @@ final class BluetoothMonitor: NSObject, ObservableObject {
         if config.proximityLock, device.name == config.proximityDevice { lockForProximity("\(device.name ?? "Device") disconnected") }
     }
 
+    /// For the pictures in the README.
+    func loadDemo() {
+        demo = true
+        devices = [Device(id: "1", name: "AirPods Pro", connected: true, rssi: -48, batteries: [], kind: "Headphones"), Device(id: "2", name: "Magic Mouse", connected: true, rssi: -52, batteries: [], kind: "Mouse")]
+    }
+    private var demo = false
+
     func refresh() {
+        if demo { return }
         let paired = (IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice]) ?? []
         devices = paired.map { d in
             let addr = d.addressString ?? UUID().uuidString

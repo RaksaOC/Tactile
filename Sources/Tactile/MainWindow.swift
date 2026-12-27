@@ -10,7 +10,7 @@ import SwiftUI
 enum Page: String, CaseIterable, Identifiable, Hashable {
     case overview
     case controlPad, notch, slap, knock, hinge
-    case windows, mouse, clipboard, menuBar, awake, tweaks
+    case storage, windows, mouse, clipboard, menuBar, widgets, awake, tweaks
     case motion, light, force, sound, camera, haptics
     case ports, power, bluetooth, network, disks
     case general
@@ -24,6 +24,8 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
         case .mouse: return "Mouse & Scroll"
         case .clipboard: return "Clipboard"
         case .menuBar: return "Menu Bar"
+        case .storage: return "Storage"
+        case .widgets: return "Widgets"
         case .tweaks: return "Animations & Gestures"
         case .windows: return "Window Snapping"
         case .notch: return "Notch"
@@ -53,6 +55,8 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
         case .mouse: return "computermouse.fill"
         case .clipboard: return "doc.on.clipboard.fill"
         case .menuBar: return "menubar.rectangle"
+        case .storage: return "externaldrive.fill.badge.checkmark"
+        case .widgets: return "widget.small"
         case .tweaks: return "hare.fill"
         case .windows: return "rectangle.split.2x2.fill"
         case .notch: return "rectangle.topthird.inset.filled"
@@ -77,37 +81,32 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
 
     var tint: Color {
         switch self {
-        case .overview: return .gray
-        case .controlPad: return .blue
-        case .mouse: return Color(red: 0.35, green: 0.42, blue: 0.95)
-        case .clipboard: return Color(red: 0.2, green: 0.6, blue: 0.55)
-        case .menuBar: return Color(red: 0.45, green: 0.45, blue: 0.55)
-        case .tweaks: return Color(red: 0.95, green: 0.45, blue: 0.25)
-        case .windows: return Color(red: 0.2, green: 0.55, blue: 0.95)
-        case .notch: return .black
-        case .awake: return Color(red: 0.78, green: 0.52, blue: 0.3)
-        case .slap: return .orange
-        case .knock: return .brown
-        case .hinge: return .indigo
-        case .motion: return .red
-        case .light: return .yellow
-        case .force: return .teal
-        case .sound: return .pink
-        case .camera: return .green
-        case .haptics: return .purple
-        case .ports: return .mint
-        case .power: return .green
-        case .bluetooth: return .blue
-        case .network: return .cyan
-        case .disks: return .gray
-        case .general: return .gray
+        case .controlPad, .clipboard, .sound, .storage: return Dawn.tangerine
+        case .slap, .tweaks, .motion: return Dawn.red
+        case .overview, .knock, .awake, .light, .power, .widgets: return Dawn.amber
+        case .hinge, .windows, .camera, .ports, .bluetooth, .network: return Dawn.sky
+        case .notch, .menuBar, .haptics, .disks: return Dawn.ink
+        case .mouse, .force, .general: return Dawn.steel
         }
     }
+
+    /// Ink and steel would make a dull floor.
+    var floor: Color {
+        switch self {
+        case .notch, .haptics: return Dawn.tangerine
+        case .menuBar, .disks, .mouse, .general: return Dawn.sky
+        case .force: return Dawn.amber
+        default: return tint
+        }
+    }
+
+    /// For marks on black.
+    var glow: Color { tint == Dawn.ink || tint == Dawn.steel ? Dawn.cream : tint }
 
     static let sections: [(String, [Page])] = [
         ("", [.overview]),
         ("Tools", [.controlPad, .notch, .slap, .knock, .hinge]),
-        ("Utilities", [.windows, .mouse, .clipboard, .menuBar, .awake, .tweaks]),
+        ("Utilities", [.storage, .windows, .mouse, .clipboard, .menuBar, .widgets, .awake, .tweaks]),
         ("Sensors", [.motion, .light, .force, .sound, .camera, .haptics]),
         ("Hardware", [.ports, .power, .bluetooth, .network, .disks]),
         ("", [.general]),
@@ -130,7 +129,13 @@ final class MainWindow: NSObject, NSWindowDelegate {
                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
             w.title = "Tactile"
             w.titlebarAppearsTransparent = true
+            w.titleVisibility = .hidden
+            // an empty toolbar moves the window's buttons down and in, clear of the sidebar's round corner
+            let bar = NSToolbar(identifier: "TactileMain"); bar.showsBaselineSeparator = false
+            w.toolbar = bar
             w.toolbarStyle = .unified
+            w.isMovableByWindowBackground = true
+            w.appearance = NSAppearance(named: .aqua) // the floors are bright
             w.isReleasedWhenClosed = false
             w.minSize = NSSize(width: 1000, height: 640)
             w.delegate = self
@@ -160,28 +165,28 @@ struct MainView: View {
     @ObservedObject var store: ConfigStore
 
     var body: some View {
-        NavigationSplitView {
-            List(selection: $model.page) {
-                ForEach(Array(Page.sections.enumerated()), id: \.offset) { _, section in
-                    Section(section.0) {
-                        ForEach(section.1) { p in
-                            Label {
-                                Text(p.title)
-                            } icon: {
-                                Image(systemName: p.symbol)
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundStyle(.white)
-                                    .frame(width: 22, height: 22)
-                                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(p.tint.gradient))
-                            }
-                            .tag(p)
-                        }
-                    }
+        let page = model.page ?? .overview
+        ZStack {
+            PageFloor(tint: page.floor).id(page.floor).transition(.opacity)
+            HStack(spacing: 0) {
+                Sidebar(model: model)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(page.title.uppercased())
+                        .font(.giant(58)).foregroundStyle(Dawn.ink).tracking(-1.5).lineLimit(1).minimumScaleFactor(0.4)
+                        .frame(maxWidth: .infinity, minHeight: 62, alignment: .leading)
+                        .padding(.horizontal, 26).padding(.top, 34)
+                        .accessibilityAddTraits(.isHeader)
+                    detail
                 }
             }
-            .listStyle(.sidebar)
-            .navigationSplitViewColumnWidth(min: 210, ideal: 230)
-        } detail: {
+        }
+        .animation(.easeOut(duration: 0.3), value: page)
+        .tint(Dawn.tangerine)
+        .ignoresSafeArea(edges: .top)
+        .frame(minWidth: 1000, minHeight: 640)
+    }
+
+    private var detail: some View {
             Group {
                 switch model.page ?? .overview {
                 case .overview: OverviewPage(go: { model.page = $0 })
@@ -189,6 +194,8 @@ struct MainView: View {
                 case .mouse: MousePage(store: store)
                 case .clipboard: ClipboardPage(store: store)
                 case .menuBar: MenuBarPage(store: store)
+                case .storage: StoragePage()
+                case .widgets: MacWidgetsPage(store: store)
                 case .tweaks: TweaksPage(store: store)
                 case .windows: WindowsPage(store: store)
                 case .notch: NotchPage(store: store)
@@ -211,9 +218,69 @@ struct MainView: View {
                 }
             }
             .id(model.page)
-            .navigationTitle((model.page ?? .overview).title)
+            .scrollIndicators(.never)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// The list of tools: a slab of ink on the floor.
+private struct Sidebar: View {
+    @ObservedObject var model: MainModel
+    @State private var hover: Page?
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(Array(Page.sections.enumerated()), id: \.offset) { _, section in
+                        if !section.0.isEmpty {
+                            Text(section.0).font(.system(size: 12, weight: .bold).width(.expanded)).foregroundStyle(.white.opacity(0.6))
+                                .padding(.horizontal, 10).padding(.top, 14).padding(.bottom, 4)
+                        }
+                        ForEach(section.1) { p in row(p).id(p) }
+                    }
+                }
+                .padding(.horizontal, 10).padding(.bottom, 14)
+            }
+            .scrollIndicators(.never)
+            .onAppear { if let p = model.page { proxy.scrollTo(p, anchor: .center) } }
+            .onChange(of: model.page) { _, p in if let p { withAnimation { proxy.scrollTo(p) } } }
         }
-        .frame(minWidth: 1000, minHeight: 640)
+        .clipped() // rows must not slide under the window's buttons
+        .padding(.top, 48)
+        .frame(width: 226)
+        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Dawn.ink))
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .padding(8)
+        .focusable().focusEffectDisabled()
+        .onMoveCommand { d in
+            let all = Page.sections.flatMap(\.1)
+            guard let i = all.firstIndex(of: model.page ?? .overview) else { return }
+            if d == .down, i + 1 < all.count { model.page = all[i + 1] }
+            if d == .up, i > 0 { model.page = all[i - 1] }
+        }
+    }
+
+    private func row(_ p: Page) -> some View {
+        let on = (model.page ?? .overview) == p
+        return Button { model.page = p } label: {
+            HStack(spacing: 10) {
+                Image(systemName: p.symbol)
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(p.tint == Dawn.amber ? Dawn.ink : .white)
+                    .frame(width: 25, height: 25)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(p.tint == Dawn.ink ? Color(white: 0.24) : p.tint))
+                Text(p.title).font(.system(size: 13, weight: on ? .bold : .medium)).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(on ? Dawn.ink : .white)
+            .padding(.horizontal, 7).frame(height: 35)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(on ? Dawn.cream : .white.opacity(hover == p ? 0.1 : 0)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 ? p : (hover == p ? nil : hover) }
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
@@ -229,8 +296,8 @@ struct Hero<Content: View>: View {
             .frame(maxWidth: .infinity)
             .frame(height: height)
             .padding(16)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.black.opacity(0.88)))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(0.06)))
+            .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Dawn.ink))
+            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Color.white.opacity(0.08)))
             .environment(\.colorScheme, .dark)
             .foregroundStyle(.white)
     }
@@ -249,9 +316,9 @@ struct PageForm<HeroContent: View, Content: View>: View {
                     .listRowInsets(EdgeInsets())
             }
             .listRowBackground(Color.clear)
-            content
+            content.listRowBackground(Color.white.opacity(0.55))
         }
-        .formStyle(.grouped)
+        .tactileForm()
     }
 }
 
@@ -281,7 +348,7 @@ struct Footnote: View {
 struct Sparkline: View {
     let values: [Double]
     var range: ClosedRange<Double>? = nil
-    var color: Color = .accentColor
+    var color: Color = Dawn.tangerine
     var fill = true
 
     var body: some View {
@@ -322,9 +389,9 @@ struct BigValue: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(value).font(.system(size: 44, weight: .bold, design: .rounded)).monospacedDigit()
+                Text(value).font(.giant(42)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.45)
                     .contentTransition(.numericText())
-                Text(unit).font(.system(size: 18, weight: .semibold, design: .rounded)).foregroundStyle(.white.opacity(0.6))
+                Text(unit).font(.system(size: 18, weight: .semibold, design: .rounded)).fixedSize().foregroundStyle(.white.opacity(0.6))
             }
             if let caption { Text(caption).font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.6)) }
         }
@@ -333,7 +400,7 @@ struct BigValue: View {
 
 struct MeterBar: View {
     let value: Double   // 0…1
-    var color: Color = .accentColor
+    var color: Color = Dawn.tangerine
     var body: some View {
         GeometryReader { g in
             ZStack(alignment: .leading) {
@@ -387,10 +454,6 @@ struct OverviewGrid: View {
 
     var body: some View {
             VStack(alignment: .leading, spacing: 18) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Your MacBook, live").font(.system(size: 26, weight: .bold, design: .rounded))
-                    Text("Every sensor Tactile can read. Click a tile to open its tools.").foregroundStyle(.secondary)
-                }
                 Grid4(columns: columns) {
                     tile(.hinge, "Lid angle", "\(Int(hinge.angle))°", posture(hinge.angle)) {
                         HingeDiagram(angle: hinge.angle).frame(height: 54)
@@ -408,7 +471,7 @@ struct OverviewGrid: View {
                         MeterBar(value: power.thermal.soc / 105, color: power.thermal.soc > 85 ? .red : .orange)
                     }
                     tile(.network, "Wi‑Fi", net.rssi != 0 ? "\(net.rssi) dBm" : "Off", "↓ \(NetworkLab.rate(net.down))  ↑ \(NetworkLab.rate(net.up))") {
-                        Sparkline(values: net.signalHistory, range: -95 ... -30, color: .cyan).frame(height: 44)
+                        Sparkline(values: net.signalHistory, range: -95 ... -30, color: Dawn.sky).frame(height: 44)
                     }
                     tile(.bluetooth, "Bluetooth", "\(bt.devices.filter(\.connected).count) connected", btLine) {
                         HStack { ForEach(bt.devices.filter(\.connected)) { Image(systemName: $0.symbol) } }.font(.system(size: 18))
@@ -486,19 +549,19 @@ struct OverviewGrid: View {
         Button { go(page) } label: {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Image(systemName: page.symbol).foregroundStyle(page.tint == .black ? .white : page.tint)
+                    Image(systemName: page.symbol).font(.system(size: 14, weight: .bold)).foregroundStyle(page.glow)
                     Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.65))
                     Spacer()
                     Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(.white.opacity(0.3))
                 }
-                Text(value).font(.system(size: 26, weight: .bold, design: .rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+                Text(value).font(.giant(27)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
                     .contentTransition(.numericText())
                 visual()
                 Text(caption).font(.system(size: 11)).foregroundStyle(.white.opacity(0.55)).lineLimit(1)
             }
-            .padding(14)
+            .padding(17)
             .frame(maxWidth: .infinity, minHeight: 172, maxHeight: 172, alignment: .topLeading)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.black.opacity(0.86)))
+            .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Dawn.ink))
             .environment(\.colorScheme, .dark)
             .foregroundStyle(.white)
         }
@@ -569,7 +632,7 @@ struct GeneralPage: View {
                 LabeledContent("Sensors streaming now", value: (Accelerometer.shared.subscribers + SPUStream.gyroscope.subscribers.map { "gyro:\($0)" }).joined(separator: ", ").ifEmpty("none"))
             }
         }
-        .formStyle(.grouped)
+        .tactileForm()
         .onReceive(timer) { _ in tick += 1 }
     }
 

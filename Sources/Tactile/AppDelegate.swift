@@ -64,12 +64,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         if CommandLine.arguments.contains("--screenshots") {
             // screenshot runs open their own windows
-        } else if Onboarding.needed {
+        } else if Onboarding.needed || CommandLine.arguments.contains("--tour") {
             Onboarding.shared.show()
         } else if !AXIsProcessTrusted() {
             openSettings()
         }
     }
+
+    /// Clicks on the Mac widgets.
+    func application(_ application: NSApplication, open urls: [URL]) { urls.forEach(WidgetFeed.shared.open) }
 
     func applicationWillTerminate(_ notification: Notification) {
         cancelAndDeactivate()
@@ -116,7 +119,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         MenuBarController.shared.start()
         GestureHaptics.shared.start()
         WindowManager.shared.start()
+        StorageLab.shared.start()
         WidgetsController.shared.start()
+        WidgetFeed.shared.start()
         AwakeController.shared.$engaged.combineLatest(AwakeController.shared.$session.map { $0 != nil })
             .removeDuplicates { $0 == $1 }.receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.updateStatusIcon() }.store(in: &cancellables)
@@ -219,13 +224,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let name: String
         if !AXIsProcessTrusted() { name = "exclamationmark.triangle" }
         else if !store.config.enabled { name = "rectangle.slash" }
-        else if engine.active { name = "rectangle.and.hand.point.up.left.fill" }
         else if AwakeController.shared.engaged { name = "laptopcomputer.and.arrow.down" }
         else if AwakeController.shared.session != nil { name = "cup.and.saucer.fill" }
-        else { name = "rectangle.and.hand.point.up.left" }
+        else { button.image = Self.mark(wave: engine.active); return }
         let img = NSImage(systemSymbolName: name, accessibilityDescription: "Tactile")
         img?.isTemplate = true
         button.image = img
+    }
+
+    /// Tactile's mark in one colour; the wave shows while the control pad is in use.
+    private static func mark(wave: Bool) -> NSImage {
+        let img = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
+            guard let c = NSGraphicsContext.current?.cgContext else { return false }
+            // the mark spans 80...472 by 116...420 of a 512 square
+            c.scaleBy(x: 18 / 400, y: 18 / 400)
+            c.translateBy(x: -76, y: -68)
+            let dot = CGPoint(x: 362, y: 172)
+            c.beginTransparencyLayer(auxiliaryInfo: nil)
+            c.setFillColor(.black)
+            c.addPath(CGPath(roundedRect: CGRect(x: 80, y: 116, width: 316, height: 116), cornerWidth: 36, cornerHeight: 36, transform: nil))
+            c.addPath(CGPath(roundedRect: CGRect(x: 194, y: 180, width: 124, height: 240), cornerWidth: 36, cornerHeight: 36, transform: nil))
+            c.fillPath(using: .winding)
+            c.setBlendMode(.clear)
+            c.fillEllipse(in: CGRect(x: dot.x - 80, y: dot.y - 80, width: 160, height: 160))
+            c.endTransparencyLayer()
+            c.setFillColor(.black)
+            c.fillEllipse(in: CGRect(x: dot.x - 50, y: dot.y - 50, width: 100, height: 100))
+            if wave {
+                c.setStrokeColor(.black); c.setLineWidth(28); c.setLineCap(.round)
+                c.addArc(center: dot, radius: 98, startAngle: -0.96, endAngle: 0.96, clockwise: false)
+                c.strokePath()
+            }
+            return true
+        }
+        img.isTemplate = true
+        img.accessibilityDescription = "Tactile"
+        return img
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {

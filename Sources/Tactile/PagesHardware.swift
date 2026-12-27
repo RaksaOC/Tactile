@@ -68,8 +68,8 @@ struct PortsPage: View {
             if c.connected {
                 Text("Active lanes: \(c.transports.isEmpty ? "none" : c.transports.joined(separator: ", "))").font(.caption).foregroundStyle(.secondary)
                 HStack(spacing: 8) {
-                    if c.active { tag("Active cable", .purple) }
-                    if c.optical { tag("Optical", .blue) }
+                    if c.active { tag("Active cable", Dawn.amber) }
+                    if c.optical { tag("Optical", Dawn.sky) }
                     if c.superSpeed { tag("SuperSpeed", .green) }
                     if c.overcurrent > 0 { tag("Overcurrent ×\(c.overcurrent)", .red) }
                 }
@@ -141,8 +141,8 @@ struct PowerPage: View {
                         ForEach(pts.filter(\.external)) { s in
                             PointMark(x: .value("Time", Date(timeIntervalSince1970: s.t)), y: .value("Battery", 2)).symbolSize(6).foregroundStyle(.yellow)
                         }
-                        RuleMark(y: .value("Limit", 80)).foregroundStyle(.blue.opacity(0.5)).lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                            .annotation(position: .top, alignment: .leading) { Text("80% (optimized charging)").font(.caption2).foregroundStyle(.blue) }
+                        RuleMark(y: .value("Limit", 80)).foregroundStyle(Dawn.sky.opacity(0.5)).lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                            .annotation(position: .top, alignment: .leading) { Text("80% (optimized charging)").font(.caption2).foregroundStyle(Dawn.sky) }
                     }
                     .chartYScale(domain: 0...100)
                     .frame(height: 170)
@@ -164,7 +164,7 @@ struct PowerPage: View {
                 ForEach(Array(power.thermal.fans.enumerated()), id: \.offset) { i, f in
                     LabeledContent("Fan \(i + 1)") {
                         HStack {
-                            MeterBar(value: f.max > 0 ? f.actual / f.max : 0, color: .cyan).frame(width: 160)
+                            MeterBar(value: f.max > 0 ? f.actual / f.max : 0, color: Dawn.sky).frame(width: 160)
                             Text("\(Int(f.actual)) rpm").monospacedDigit().frame(width: 80, alignment: .trailing)
                         }
                     }
@@ -231,7 +231,7 @@ struct BluetoothPage: View {
             Section {
                 ForEach(bt.devices) { d in
                     HStack(spacing: 12) {
-                        Image(systemName: d.symbol).font(.system(size: 20)).frame(width: 30).foregroundStyle(d.connected ? .blue : .secondary)
+                        Image(systemName: d.symbol).font(.system(size: 20)).frame(width: 30).foregroundStyle(d.connected ? Dawn.sky : .secondary)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(d.name)
                             Text(d.connected ? (d.rssi.map { "Connected · signal \($0) dBm" } ?? "Connected") : "Not connected")
@@ -246,7 +246,7 @@ struct BluetoothPage: View {
                             }
                         }
                         if d.connected, let r = d.rssi {
-                            MeterBar(value: Double(r + 95) / 60, color: .blue).frame(width: 60)
+                            MeterBar(value: Double(r + 95) / 60, color: Dawn.sky).frame(width: 60)
                         }
                     }
                 }
@@ -274,7 +274,7 @@ struct BluetoothPage: View {
                 Footnote("Works with devices that stay connected to the Mac (AirPods, Apple Watch via Bluetooth, headphones). Locks when the signal stays weak for 6 seconds or the device disconnects.")
             }
         }
-        .formStyle(.grouped)
+        .tactileForm()
         .onAppear { bt.refresh() }
         .onReceive(timer) { _ in bt.refresh() }
     }
@@ -299,15 +299,15 @@ struct NetworkPage: View {
                 .frame(width: 280, alignment: .leading)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Signal").font(.caption).foregroundStyle(.white.opacity(0.6))
-                    Sparkline(values: net.signalHistory, range: -95 ... -30, color: .cyan)
+                    Sparkline(values: net.signalHistory, range: -95 ... -30, color: Dawn.sky)
                     HStack {
                         Text("↓ \(NetworkLab.rate(net.down))").foregroundStyle(.green)
-                        Text("↑ \(NetworkLab.rate(net.up))").foregroundStyle(.blue)
+                        Text("↑ \(NetworkLab.rate(net.up))").foregroundStyle(Dawn.sky)
                     }
                     .font(.caption.monospacedDigit())
                     ZStack {
                         Sparkline(values: net.downHistory, range: 0...max(1, (net.downHistory + net.upHistory).max() ?? 1), color: .green)
-                        Sparkline(values: net.upHistory, range: 0...max(1, (net.downHistory + net.upHistory).max() ?? 1), color: .blue, fill: false)
+                        Sparkline(values: net.upHistory, range: 0...max(1, (net.downHistory + net.upHistory).max() ?? 1), color: Dawn.sky, fill: false)
                     }
                 }
             }

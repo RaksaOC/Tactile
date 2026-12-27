@@ -23,6 +23,36 @@ if CommandLine.arguments.contains("--probe") {
     exit(0)
 }
 
+// `Tactile --storagetest DIR`: check the scanner and the rules for moving files on made-up files in DIR.
+if let i = CommandLine.arguments.firstIndex(of: "--storagetest"), i + 1 < CommandLine.arguments.count {
+    exit(StorageTest.run(CommandLine.arguments[i + 1]))
+}
+
+// `Tactile --widgets DIR`: draw every Mac widget to a PNG.
+if let i = CommandLine.arguments.firstIndex(of: "--widgets"), i + 1 < CommandLine.arguments.count {
+    MainActor.assumeIsolated { Screenshotter.widgets(URL(fileURLWithPath: CommandLine.arguments[i + 1])) }
+    exit(0)
+}
+
+// `Tactile --storagescan DIR`: time a scan of DIR and print sums only. It moves nothing.
+if let i = CommandLine.arguments.firstIndex(of: "--storagescan"), i + 1 < CommandLine.arguments.count {
+    var o = StorageScanner.Options(); o.home = URL(fileURLWithPath: CommandLine.arguments[i + 1]); o.apps = []; o.fullAccess = false
+    let s = StorageScanner(o), t = Date()
+    let r = s.run()
+    print(String(format: "%d files in %.1f s, %.1f GB", s.files, Date().timeIntervalSince(t), (r?.groups.reduce(0) { $0 + $1.bytes } ?? 0) / 1e9))
+    for k in PileKind.allCases { let p = r?.piles.filter { $0.kind == k } ?? []; print("\(k.label): \(p.count), \(Bytes.text(p.reduce(0) { $0 + $1.bytes }))") }
+    exit(0)
+}
+
+// `Tactile --linktest`: links from the Mac widgets act only with the right key.
+if CommandLine.arguments.contains("--linktest") {
+    let f = WidgetFeed.shared, k = f.build().key, t = FocusTimer.shared
+    func go(_ s: String) -> Bool { f.open(URL(string: s)!); defer { t.cancel() }; return t.running }
+    let r = [("no key", !go("tactile://do/timer/1")), ("wrong key", !go("tactile://do/timer/1?k=wrong")), ("empty key", !go("tactile://do/timer/1?k=")), ("right key", go("tactile://do/timer/1?k=\(k)")), ("too long", !go("tactile://do/timer/999?k=\(k)"))]
+    r.forEach { print(($0.1 ? "ok    " : "FAIL  ") + $0.0) }
+    exit(r.allSatisfy(\.1) ? 0 : 1)
+}
+
 // `Tactile --cursortest`: hide the cursor from the background for 1.5 s and report visibility.
 if CommandLine.arguments.contains("--cursortest") {
     print("before: \(CursorHider.isVisible.map(String.init) ?? "?")")
@@ -49,6 +79,13 @@ if CommandLine.arguments.contains("--hudtest") {
     DispatchQueue.main.asyncAfter(deadline: .now() + 3) { exit(0) }
     app.run()
 }
+
+#if DEBUG
+// `Tactile --glasstest DIR`: the real panels over a colourful window, captured as the system draws them (our own windows only).
+if let i = CommandLine.arguments.firstIndex(of: "--glasstest"), i + 1 < CommandLine.arguments.count {
+    MainActor.assumeIsolated { GlassTest.run(URL(fileURLWithPath: CommandLine.arguments[i + 1])) }
+}
+#endif
 
 // `Tactile --render out.png`: render the pad view offscreen (for checking the design).
 if let i = CommandLine.arguments.firstIndex(of: "--render"), i + 1 < CommandLine.arguments.count {

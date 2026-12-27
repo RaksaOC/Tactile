@@ -88,7 +88,7 @@ struct ControlPadPage: View {
                 LabeledContent("Trackpads found", value: "\(max(MultitouchMonitor.shared.deviceCount, 0))")
             }
         }
-        .formStyle(.grouped)
+        .tactileForm()
     }
 
     private var edges: some View {
@@ -117,7 +117,7 @@ struct ControlPadPage: View {
                 }
             }
         }
-        .formStyle(.grouped)
+        .tactileForm()
     }
 
     private var buttons: some View {
@@ -139,7 +139,7 @@ struct ControlPadPage: View {
                 }
             }
         }
-        .formStyle(.grouped)
+        .tactileForm()
     }
 
     private var shapes: some View {
@@ -154,7 +154,7 @@ struct ControlPadPage: View {
                 Text("Draw a shape with one finger in the middle of the trackpad, then lift.").font(.caption).foregroundStyle(.secondary)
             }
         }
-        .formStyle(.grouped)
+        .tactileForm()
     }
 }
 
@@ -194,7 +194,7 @@ struct NotchPage: View {
                 Footnote("Now Playing reads Music and Spotify (macOS asks once to allow Tactile to control them). Play/pause/skip work for any player.")
             }
         }
-        .formStyle(.grouped)
+        .tactileForm()
     }
 }
 
@@ -293,7 +293,7 @@ struct KnockPage: View {
             Section("Codes") {
                 ForEach($store.config.knock.codes) { $code in
                     HStack(alignment: .top) {
-                        TextField("Pattern", text: $code.pattern, prompt: Text("e.g. 2 1"))
+                        TextField("Pattern", text: $code.pattern, prompt: Text("e.g. 2 1")).labelsHidden()
                             .textFieldStyle(.roundedBorder).frame(width: 90)
                         ActionEditor(title: "", action: $code.action)
                         Button(role: .destructive) { store.config.knock.codes.removeAll { $0.id == code.id } } label: { Image(systemName: "trash") }
