@@ -117,6 +117,7 @@ enum ActionKind: String, Codable, CaseIterable, Identifiable {
     case openApp, openURL, runShortcut, keyboardShortcut, shellCommand
     case screenSaver, toggleNotch, showPorts
     case hapticTime, armAlarm, toggleDarkMode, focusTimer
+    case toggleAwake, toggleClosedLid
 
     var id: String { rawValue }
 
@@ -148,6 +149,8 @@ enum ActionKind: String, Codable, CaseIterable, Identifiable {
         case .armAlarm: return "Arm Theft Alarm"
         case .toggleDarkMode: return "Toggle Dark Mode"
         case .focusTimer: return "Start 25-min Focus Timer"
+        case .toggleAwake: return "Keep Awake On / Off"
+        case .toggleClosedLid: return "Closed-Lid Mode On / Off"
         }
     }
 
@@ -179,6 +182,8 @@ enum ActionKind: String, Codable, CaseIterable, Identifiable {
         case .armAlarm: return "lock.shield.fill"
         case .toggleDarkMode: return "circle.lefthalf.filled"
         case .focusTimer: return "timer"
+        case .toggleAwake: return "cup.and.saucer.fill"
+        case .toggleClosedLid: return "laptopcomputer.and.arrow.down"
         }
     }
 
@@ -534,6 +539,7 @@ struct Config: Codable, Equatable {
     var bluetooth = BluetoothConfig()
     var network = NetworkConfig()
     var disks = DiskConfig()
+    var awake = AwakeConfig()
 
     static let defaultButtons: [PadAction] = [
         PadAction(.playPause), PadAction(.missionControl), PadAction(.screenshot),

@@ -304,6 +304,8 @@ enum ActionRunner {
         case .armAlarm: TheftAlarm.shared.arm()
         case .toggleDarkMode: Appearance.setDark(!Appearance.isDark)
         case .focusTimer: FocusTimer.shared.start(minutes: 25)
+        case .toggleAwake: AwakeController.shared.toggleSession()
+        case .toggleClosedLid: ConfigStore.shared.config.awake.closedLid.toggle()
         }
     }
 

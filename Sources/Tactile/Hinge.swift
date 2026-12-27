@@ -164,7 +164,8 @@ final class HingeController {
 
     private func handleMedia(angle: Double) {
         guard config.pauseMediaOnClose else { return }
-        if angle < config.fadeEnd + 4, !pausedMedia, NowPlaying.shared.isPlaying {
+        // Closing the lid to carry on on an external display shouldn't pause anything.
+        if angle < config.fadeEnd + 4, !pausedMedia, NowPlaying.shared.isPlaying, !AwakeController.shared.continuingOnExternal {
             pausedMedia = true
             MediaKey.play.post()
         } else if angle > config.fadeStart, pausedMedia {

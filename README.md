@@ -36,7 +36,7 @@ Live activities in the closed notch:
   </tr>
   <tr>
     <td><img src="docs/images/network.png" alt="Wi-Fi signal, speed and signal walk"><br><sub>Wi‑Fi & Network: signal, speed, signal walk</sub></td>
-    <td></td>
+    <td><img src="docs/images/awake.png" alt="Awake & Lid: closed-lid mode and keep-awake sessions"><br><sub>Awake & Lid: closed-lid mode and keep-awake sessions</sub></td>
   </tr>
 </table>
 
@@ -45,6 +45,7 @@ Live activities in the closed notch:
 |---|---|
 | Control Pad | Hold Right ⌥: the trackpad becomes edge sliders, buttons and drawn shapes |
 | Notch | Dynamic-Island notch: music, HUDs, charger/ports/Bluetooth (with AirPods battery) activities, alarm & metronome status, disk LED, shelf, mirror, calendar, stats |
+| Awake & Lid | Closed-lid mode: shut the lid and keep working on an external display, on battery or power, with no interruption when the charger is plugged in or out. Keep-awake sessions (timed, or while an app runs or a display is connected). Fail-safes: battery limit, heat, sleep when the lid is shut with no display, and a watchdog if the app dies |
 | Slap | Slap the Mac for sounds; single/double/triple slap actions |
 | Knock Codes | Gentle knock patterns ("2 1", "3 1"…) run actions |
 | Hinge | Live angle overlay, two-way screen fade, creak sound, lid flick action, break and screen-angle reminders |
@@ -79,12 +80,14 @@ The app is not notarized, so on first launch macOS will block it. Right-click Ta
 
     xattr -dr com.apple.quarantine /Applications/Tactile.app
 
+For reliable closed-lid mode, click **Install…** on the Awake & Lid page once. It asks for your password and adds `/etc/sudoers.d/tactile-awake`, which lets Tactile run only `pmset -a disablesleep 1` and `pmset -a disablesleep 0`. **Remove** on the same page deletes it.
+
 Then grant Accessibility (and any other permission a feature asks for) on the **General & Permissions** page.
 
 ## Build
     ./scripts/build.sh          # builds, signs, installs ~/Applications/Tactile.app
     ./scripts/make_dmg.sh 1.0.0 # also packages dist/Tactile-1.0.0.dmg
 
-Diagnostics: `--sensortest` (reads every sensor), `--screenshots DIR` (the README images), `--render-all DIR` (offscreen renders), `--probe 10`, `--selftest`.
+Diagnostics: `--sensortest` (reads every sensor), `--awaketest` (closed-lid mode checks), `--screenshots DIR` (the README images), `--render-all DIR` (offscreen renders), `--probe 10`, `--selftest`.
 
 Config: `~/Library/Application Support/Tactile/config.json` (new settings merge over defaults). Power history: `power-history.json` next to it. Alarm photos: `~/Pictures/Tactile Alarm`.

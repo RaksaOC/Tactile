@@ -76,6 +76,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Accelerometer.shared.shutdown()
         SPUStream.gyroscope.shutdown()
         PowerLab.shared.save()
+        AwakeController.shared.shutdown()
     }
 
     // MARK: Hardware features
@@ -104,6 +105,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         BluetoothMonitor.shared.start()
         NetworkLab.shared.start()
         DiskMonitor.shared.start()
+        AwakeController.shared.start()
+        AwakeController.shared.$engaged.combineLatest(AwakeController.shared.$session.map { $0 != nil })
+            .removeDuplicates { $0 == $1 }.receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.updateStatusIcon() }.store(in: &cancellables)
     }
 
     // MARK: Permissions
@@ -204,6 +209,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !AXIsProcessTrusted() { name = "exclamationmark.triangle" }
         else if !store.config.enabled { name = "rectangle.slash" }
         else if engine.active { name = "rectangle.and.hand.point.up.left.fill" }
+        else if AwakeController.shared.engaged { name = "laptopcomputer.and.arrow.down" }
+        else if AwakeController.shared.session != nil { name = "cup.and.saucer.fill" }
         else { name = "rectangle.and.hand.point.up.left" }
         let img = NSImage(systemSymbolName: name, accessibilityDescription: "Tactile")
         img?.isTemplate = true
@@ -245,6 +252,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let testSlap = NSMenuItem(title: "Test Slap", action: #selector(testSlap), keyEquivalent: "")
         testSlap.target = self
         menu.addItem(testSlap)
+        menu.addItem(.separator())
+        let aw = AwakeController.shared
+        let lid = NSMenuItem(title: "Closed-Lid Mode", action: #selector(toggleClosedLid), keyEquivalent: "")
+        lid.state = c.awake.closedLid ? .on : .off
+        lid.target = self
+        menu.addItem(lid)
+        let keep = NSMenuItem(title: "Keep Awake", action: nil, keyEquivalent: "")
+        let sub = NSMenu()
+        for (title, minutes) in [("Off", -1), ("30 Minutes", 30), ("1 Hour", 60), ("2 Hours", 120), ("4 Hours", 240), ("Until I Stop It", 0)] {
+            let item = NSMenuItem(title: title, action: #selector(keepAwake(_:)), keyEquivalent: "")
+            item.tag = minutes
+            item.target = self
+            if minutes == -1 { item.state = aw.session == nil ? .on : .off }
+            else if minutes == 0 { item.state = aw.session != nil && aw.session?.until == nil ? .on : .off }
+            sub.addItem(item)
+        }
+        keep.submenu = sub
+        if let r = aw.remaining { keep.title = "Keep Awake (\(AwakePage.format(r)) left)" }
+        else if aw.session != nil { keep.title = "Keep Awake (on)" }
+        menu.addItem(keep)
+        if aw.engaged || aw.keepingAwake {
+            let sleep = NSMenuItem(title: "Sleep Now", action: #selector(sleepNow), keyEquivalent: "")
+            sleep.target = self
+            menu.addItem(sleep)
+        }
+        menu.addItem(.separator())
         let ports = NSMenuItem(title: "Ports Visualizer…", action: #selector(showPorts), keyEquivalent: "p")
         ports.target = self
         menu.addItem(ports)
@@ -285,6 +318,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func showPorts() { PortsWindow.shared.show() }
     @objc private func toggleAlarm() { TheftAlarm.shared.state == .disarmed ? TheftAlarm.shared.arm() : TheftAlarm.shared.disarmWithAuth() }
     @objc private func toggleMetronome() { Metronome.shared.toggle() }
+    @objc private func toggleClosedLid() { store.config.awake.closedLid.toggle() }
+    @objc private func keepAwake(_ item: NSMenuItem) {
+        if item.tag < 0 { AwakeController.shared.stopSession() } else { AwakeController.shared.startSession(minutes: item.tag == 0 ? nil : item.tag) }
+    }
+    @objc private func sleepNow() { AwakeController.shared.sleepNow() }
     @objc private func feelTime() { HapticMorse.shared.tellTime() }
     @objc private func grantAccess() { Permissions.openAccessibilitySettings(); startTapOrWaitForPermission() }
     @objc private func reloadConfig() { store.reload() }

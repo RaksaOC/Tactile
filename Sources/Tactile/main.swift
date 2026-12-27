@@ -1,3 +1,4 @@
+import IOKit.pwr_mgt
 import AppKit
 import SwiftUI
 import CMultitouch
@@ -145,6 +146,22 @@ if let i = CommandLine.arguments.firstIndex(of: "--render-all"), i + 1 < Command
         print("rendering overview")
         save(OverviewGrid(go: { _ in }).frame(width: 1080, height: 820).background(Color(white: 0.93)), "overview.png", CGSize(width: 1080, height: 820))
     }
+    exit(0)
+}
+
+if CommandLine.arguments.contains("--awaketest") {
+    print("helper installed:", AwakeHelper.isInstalled())
+    print("SleepDisabled:", AwakeHelper.sleepDisabled())
+    print("lid closed (AppleClamshellState):", ClamshellSwitch.lidClosed)
+    print("external displays:", AwakeController.externalDisplayCount(), "built-in online:", AwakeController.builtInOnline)
+    print("clamshell switch on:", ClamshellSwitch.set(true), "off:", ClamshellSwitch.set(false))
+    var id: IOPMAssertionID = 0
+    let r = IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleSystemSleep as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn), "Tactile: awaketest" as CFString, &id)
+    var dict: Unmanaged<CFDictionary>?
+    IOPMCopyAssertionsByProcess(&dict)
+    let mine = (dict?.takeRetainedValue() as? [NSNumber: [[String: Any]]])?[NSNumber(value: getpid())] ?? []
+    print("assertion created:", r == kIOReturnSuccess, "visible to powerd:", mine.contains { ($0["AssertName"] as? String) == "Tactile: awaketest" })
+    IOPMAssertionRelease(id)
     exit(0)
 }
 
