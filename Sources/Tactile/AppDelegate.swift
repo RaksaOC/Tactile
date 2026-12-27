@@ -62,8 +62,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.cancelAndDeactivate()
         }
 
-        if !UserDefaults.standard.bool(forKey: "didShowWelcome") || !AXIsProcessTrusted() {
-            UserDefaults.standard.set(true, forKey: "didShowWelcome")
+        if CommandLine.arguments.contains("--screenshots") {
+            // screenshot runs open their own windows
+        } else if Onboarding.needed {
+            Onboarding.shared.show()
+        } else if !AXIsProcessTrusted() {
             openSettings()
         }
     }
@@ -112,6 +115,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         ClipboardHistory.shared.start()
         MenuBarController.shared.start()
         GestureHaptics.shared.start()
+        WindowManager.shared.start()
+        WidgetsController.shared.start()
         AwakeController.shared.$engaged.combineLatest(AwakeController.shared.$session.map { $0 != nil })
             .removeDuplicates { $0 == $1 }.receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.updateStatusIcon() }.store(in: &cancellables)
@@ -302,6 +307,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(clip)
         }
         menu.addItem(.separator())
+        let tour = NSMenuItem(title: "Welcome Tour…", action: #selector(showTour), keyEquivalent: "")
+        tour.target = self
+        menu.addItem(tour)
         let ports = NSMenuItem(title: "Ports Visualizer…", action: #selector(showPorts), keyEquivalent: "p")
         ports.target = self
         menu.addItem(ports)
@@ -363,6 +371,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         hud.show()
         hud.hide(after: 2.5)
     }
+
+    @objc private func showTour() { Onboarding.shared.show() }
 
     @objc func openSettings() {
         MainWindow.shared.show()

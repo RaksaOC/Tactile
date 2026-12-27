@@ -36,6 +36,7 @@ enum StatKind: String, Codable, CaseIterable, Identifiable {
 
 struct MenuBarConfig: Codable, Equatable {
     var stats: [StatKind] = []
+    var widgets: [MenuWidget] = []
     var showGraphs = true
     var interval: Double = 2
     var hiderEnabled = false
@@ -504,6 +505,23 @@ struct MenuBarPage: View {
                 }
             }
         } content: {
+            Section {
+                ForEach(MenuWidget.allCases) { w in
+                    Toggle(isOn: Binding(get: { store.config.menuBar.widgets.contains(w) }, set: { on in
+                        if on { store.config.menuBar.widgets.append(w) } else { store.config.menuBar.widgets.removeAll { $0 == w } }
+                    })) {
+                        HStack(spacing: 10) {
+                            Image(systemName: w.symbol).frame(width: 22)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(w.label)
+                                Text(w.blurb).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+            } header: { Text("Tactile widgets") } footer: {
+                Footnote("Each widget is its own menu bar icon with quick controls for that feature. Clipboard opens the history popup in one click; Lid Angle shows the hinge angle live.")
+            }
             Section {
                 Toggle("Mini graphs for CPU and GPU", isOn: $store.config.menuBar.showGraphs)
                 SliderRow(title: "Update every", value: $store.config.menuBar.interval, range: 1...10) { "\(Int($0)) s" }

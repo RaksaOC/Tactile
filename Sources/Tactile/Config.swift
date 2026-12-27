@@ -549,6 +549,7 @@ struct Config: Codable, Equatable {
     var clipboard = ClipboardConfig()
     var menuBar = MenuBarConfig()
     var gestures = GestureHapticsConfig()
+    var windows = WindowsConfig()
 
     static let defaultButtons: [PadAction] = [
         PadAction(.playPause), PadAction(.missionControl), PadAction(.screenshot),

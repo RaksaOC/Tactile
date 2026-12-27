@@ -10,7 +10,7 @@ import SwiftUI
 enum Page: String, CaseIterable, Identifiable, Hashable {
     case overview
     case controlPad, notch, slap, knock, hinge
-    case mouse, clipboard, menuBar, awake, tweaks
+    case windows, mouse, clipboard, menuBar, awake, tweaks
     case motion, light, force, sound, camera, haptics
     case ports, power, bluetooth, network, disks
     case general
@@ -25,6 +25,7 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
         case .clipboard: return "Clipboard"
         case .menuBar: return "Menu Bar"
         case .tweaks: return "Animations & Gestures"
+        case .windows: return "Window Snapping"
         case .notch: return "Notch"
         case .awake: return "Awake & Lid"
         case .slap: return "Slap"
@@ -53,6 +54,7 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
         case .clipboard: return "doc.on.clipboard.fill"
         case .menuBar: return "menubar.rectangle"
         case .tweaks: return "hare.fill"
+        case .windows: return "rectangle.split.2x2.fill"
         case .notch: return "rectangle.topthird.inset.filled"
         case .awake: return "cup.and.saucer.fill"
         case .slap: return "hand.raised.fill"
@@ -81,6 +83,7 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
         case .clipboard: return Color(red: 0.2, green: 0.6, blue: 0.55)
         case .menuBar: return Color(red: 0.45, green: 0.45, blue: 0.55)
         case .tweaks: return Color(red: 0.95, green: 0.45, blue: 0.25)
+        case .windows: return Color(red: 0.2, green: 0.55, blue: 0.95)
         case .notch: return .black
         case .awake: return Color(red: 0.78, green: 0.52, blue: 0.3)
         case .slap: return .orange
@@ -104,7 +107,7 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
     static let sections: [(String, [Page])] = [
         ("", [.overview]),
         ("Tools", [.controlPad, .notch, .slap, .knock, .hinge]),
-        ("Utilities", [.mouse, .clipboard, .menuBar, .awake, .tweaks]),
+        ("Utilities", [.windows, .mouse, .clipboard, .menuBar, .awake, .tweaks]),
         ("Sensors", [.motion, .light, .force, .sound, .camera, .haptics]),
         ("Hardware", [.ports, .power, .bluetooth, .network, .disks]),
         ("", [.general]),
@@ -187,6 +190,7 @@ struct MainView: View {
                 case .clipboard: ClipboardPage(store: store)
                 case .menuBar: MenuBarPage(store: store)
                 case .tweaks: TweaksPage(store: store)
+                case .windows: WindowsPage(store: store)
                 case .notch: NotchPage(store: store)
                 case .awake: AwakePage(store: store)
                 case .slap: SlapPage(store: store)

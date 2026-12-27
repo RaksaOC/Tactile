@@ -3,7 +3,7 @@ import AppKit
 /// `--screenshots DIR`: runs the app normally, then opens the main window on
 /// each page and saves what it draws. Used for the README images.
 enum Screenshotter {
-    static let pages: [Page] = [.overview, .mouse, .clipboard, .menuBar, .tweaks, .awake, .ports, .power, .motion, .hinge, .slap, .haptics, .network]
+    static let pages: [Page] = [.overview, .windows, .mouse, .clipboard, .menuBar, .tweaks, .awake, .ports, .power, .motion, .hinge, .slap, .haptics, .network]
 
     static func runIfRequested() {
         guard let i = CommandLine.arguments.firstIndex(of: "--screenshots"), i + 1 < CommandLine.arguments.count else { return }
@@ -11,7 +11,8 @@ enum Screenshotter {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         NowPlaying.shared.loadDemo()
         ClipboardHistory.shared.loadDemo()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { step(0, dir) }
+        let onlyOnboarding = CommandLine.arguments.contains("--onboarding-only")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { if onlyOnboarding { onboarding(0, dir) } else { step(0, dir) } }
     }
 
     private static func step(_ n: Int, _ dir: URL) {
@@ -37,12 +38,7 @@ enum Screenshotter {
             ("notch-tools", { m.tab = .tools; m.state = .open }),
         ]
         guard n < shots.count, let panel = NotchController.shared.panel else {
-            ClipboardPanel.shared.show()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-                if let p = NSApp.windows.first(where: { $0 is NSPanel && $0.isVisible && $0.frame.width == 440 }) { save(p, dir.appendingPathComponent("clipboard-popup.png")) }
-                ClipboardHistory.shared.removeDemoFiles()
-                exit(0)
-            }
+            onboarding(0, dir)
             return
         }
         NowPlaying.shared.loadDemo()
@@ -50,6 +46,34 @@ enum Screenshotter {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
             save(panel, dir.appendingPathComponent("\(shots[n].0).png"), trim: true)
             notch(n + 1, dir)
+        }
+    }
+
+    /// The five onboarding steps (the control pad demo frozen mid-tap).
+    private static func onboarding(_ n: Int, _ dir: URL) {
+        guard n < 5 else {
+            Onboarding.shared.window?.close()
+            ControlPadDemo.fixedTime = nil
+            finish(dir)
+            return
+        }
+        ControlPadDemo.fixedTime = 3.8
+        Onboarding.shared.show(step: n)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {
+            if let w = Onboarding.shared.window { save(w, dir.appendingPathComponent("onboarding-\(n + 1).png")) }
+            onboarding(n + 1, dir)
+        }
+    }
+
+    private static func finish(_ dir: URL) {
+        if CommandLine.arguments.contains("--onboarding-only") { exit(0) }
+        do {
+            ClipboardPanel.shared.show()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                if let p = NSApp.windows.first(where: { $0 is NSPanel && $0.isVisible && $0.frame.width == 440 }) { save(p, dir.appendingPathComponent("clipboard-popup.png")) }
+                ClipboardHistory.shared.removeDemoFiles()
+                exit(0)
+            }
         }
     }
 

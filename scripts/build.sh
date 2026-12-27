@@ -4,8 +4,8 @@ set -euo pipefail
 cd "${0:A:h}/.."
 
 APP=build/Tactile.app
-VERSION="${TACTILE_VERSION:-1.0.1}"
-BUILD="${TACTILE_BUILD:-2}"
+VERSION="${TACTILE_VERSION:-1.1.0}"
+BUILD="${TACTILE_BUILD:-3}"
 IDENTITY="${HOLDPAD_SIGN_IDENTITY:-$(security find-identity -v -p codesigning | awk -F'"' '/Apple Development/{print $2; exit}')}"
 
 swift build -c release --arch arm64

@@ -201,6 +201,83 @@ if CommandLine.arguments.contains("--mousetest") {
     exit(0)
 }
 
+if let i = CommandLine.arguments.firstIndex(of: "--windowtest"), i + 1 < CommandLine.arguments.count {
+    let dir = URL(fileURLWithPath: CommandLine.arguments[i + 1])
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let app = NSApplication.shared
+    app.setActivationPolicy(.accessory)
+    print("accessibility trusted:", AXIsProcessTrusted())
+    let win = NSWindow(contentRect: NSRect(x: 200, y: 200, width: 500, height: 350), styleMask: [.titled, .resizable, .closable], backing: .buffered, defer: false)
+    win.title = "Tactile window test"
+    func save(_ w: NSWindow, _ name: String) {
+        guard let v = w.contentView, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
+        v.cacheDisplay(in: v.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent(name))
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+        app.activate(ignoringOtherApps: true)
+        win.makeKeyAndOrderFront(nil)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            let wm = WindowManager.shared
+            guard let ax = AXWindow.focused(), let start = AXWindow.frame(ax), let screen = AXWindow.screen(for: start) else { print("no focused window"); exit(1) }
+            let vf = AXWindow.toAX(screen.visibleFrame)
+            print("screen visible (AX):", vf, "window:", start)
+            var pass = 0, total = 0
+            func check(_ a: WinAction, _ expect: CGRect) {
+                wm.perform(a)
+                let got = AXWindow.frame(ax) ?? .zero
+                let want = wm.rect(expect, in: vf)
+                let ok = abs(got.minX - want.minX) < 3 && abs(got.minY - want.minY) < 3 && abs(got.width - want.width) < 3 && abs(got.height - want.height) < 3
+                total += 1; if ok { pass += 1 }
+                print(ok ? "ok  " : "FAIL", a.label, "→", got, ok ? "" : "want \(want)")
+            }
+            check(.leftHalf, CGRect(x: 0, y: 0, width: 0.5, height: 1))
+            check(.leftHalf, CGRect(x: 0, y: 0, width: 2.0 / 3, height: 1))      // cycles
+            check(.leftHalf, CGRect(x: 0, y: 0, width: 1.0 / 3, height: 1))
+            check(.rightHalf, CGRect(x: 0.5, y: 0, width: 0.5, height: 1))
+            check(.topHalf, CGRect(x: 0, y: 0, width: 1, height: 0.5))
+            check(.bottomRight, CGRect(x: 0.5, y: 0.5, width: 0.5, height: 0.5))
+            check(.centerThird, CGRect(x: 1.0 / 3, y: 0, width: 1.0 / 3, height: 1))
+            check(.lastTwoThirds, CGRect(x: 1.0 / 3, y: 0, width: 2.0 / 3, height: 1))
+            check(.maximize, CGRect(x: 0, y: 0, width: 1, height: 1))
+            wm.perform(.restore)
+            let back = AXWindow.frame(ax) ?? .zero
+            total += 1; if back.isEmpty == false && abs(back.width - start.width) < 3 && abs(back.minX - start.minX) < 3 { pass += 1; print("ok   Restore →", back) } else { print("FAIL Restore →", back, "want", start) }
+            var cfg = ConfigStore.shared.config; cfg.windows.gap = 10
+            ConfigStore.shared.config = cfg
+            check(.leftHalf, CGRect(x: 0, y: 0, width: 0.5, height: 1))
+            let g = AXWindow.frame(ax) ?? .zero
+            print("gap 10 → left inset", g.minX - vf.minX, "top inset", g.minY - vf.minY, "right edge to middle", vf.midX - g.maxX)
+            cfg.windows.gap = 0; ConfigStore.shared.config = cfg
+            wm.perform(.restore)
+            // Layout bar hit-testing
+            let bar = SnapLayoutsBar.shared
+            bar.showForDrag(on: screen)
+            let f = bar.frame
+            var hits = 0, tries = 0
+            for (li, layout) in SnapLayout.all.enumerated() {
+                let tileX = f.minX + SnapLayoutsBar.padding + CGFloat(li) * (SnapLayoutsBar.tile.width + SnapLayoutsBar.spacing)
+                for (zi, z) in layout.zones(portrait: false).enumerated() {
+                    let p = NSPoint(x: tileX + z.midX * SnapLayoutsBar.tile.width, y: f.maxY - SnapLayoutsBar.padding - z.midY * SnapLayoutsBar.tile.height)
+                    tries += 1
+                    if let h = bar.hit(p), h.layout.id == layout.id, h.zone == zi { hits += 1 }
+                }
+            }
+            print("layout bar hit-test: \(hits)/\(tries) zones")
+            _ = bar.hit(NSPoint(x: f.minX + SnapLayoutsBar.padding + 4 * (SnapLayoutsBar.tile.width + SnapLayoutsBar.spacing) + 70, y: f.maxY - SnapLayoutsBar.padding - 15))
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                if let p = bar.window { save(p, "snapbar.png") }
+                bar.hide()
+                print("windows passed \(pass)/\(total)")
+                let cands = AXWindow.candidates(excluding: nil)
+                print("snap assist candidates:", cands.count, cands.prefix(4).map { $0.app })
+                exit(pass == total ? 0 : 1)
+            }
+        }
+    }
+    app.run()
+}
+
 if let i = CommandLine.arguments.firstIndex(of: "--utilitytest"), i + 1 < CommandLine.arguments.count {
     let dir = URL(fileURLWithPath: CommandLine.arguments[i + 1])
     try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
