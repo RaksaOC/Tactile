@@ -170,7 +170,7 @@ struct StoragePage: View {
                             Text("Mail, Messages, Photos and app containers are not counted. They need Full Disk Access.").frame(maxWidth: .infinity, alignment: .leading)
                             Button("Allow…") { if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") { NSWorkspace.shared.open(u) } }
                         }
-                        .font(.system(size: 13, weight: .medium)).padding(14).background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(.white.opacity(0.55)))
+                        .font(.system(size: 13, weight: .medium)).padding(14).background(RoundedRectangle(cornerRadius: corner(18), style: .continuous).fill(Dawn.row))
                     }
                     if lab.keptCount > 0 { Button("Show the \(lab.keptCount) I kept again") { lab.forgetKept() }.buttonStyle(.link).font(.system(size: 12)) }
                 }
@@ -185,20 +185,20 @@ struct StoragePage: View {
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) { Text(f.0).font(.giant(92)).tracking(-3); Text("\(f.1) free").font(.system(size: 24, weight: .heavy).width(.expanded)) }
-                    Text("of \(Bytes.text(lab.total))").font(.system(size: 14, weight: .semibold)).foregroundStyle(.white.opacity(0.6))
+                    Text("of \(Bytes.text(lab.total))").font(.system(size: 14, weight: .semibold)).foregroundStyle(.white.faint(0.6))
                 }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 8) {
-                    if lab.scanning { Text(lab.status).font(.system(size: 13, weight: .medium)).monospacedDigit().foregroundStyle(.white.opacity(0.7)).lineLimit(1); Button("Stop") { lab.cancel() }.buttonStyle(InkPill(fill: .white.opacity(0.16), text: .white)) }
+                    if lab.scanning { Text(lab.status).font(.system(size: 13, weight: .medium)).monospacedDigit().foregroundStyle(.white.faint(0.7)).lineLimit(1); Button("Stop") { lab.cancel() }.buttonStyle(InkPill(fill: .white.opacity(0.16), text: .white)) }
                     else {
-                        if let d = lab.scan?.date { Text("Scanned \(d.formatted(.relative(presentation: .named)))").font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(0.6)) }
-                        Button(lab.scan == nil ? "Scan" : "Scan again") { lab.startScan() }.buttonStyle(InkPill(fill: Dawn.tangerine, text: Dawn.ink))
+                        if let d = lab.scan?.date { Text("Scanned \(d.formatted(.relative(presentation: .named)))").font(.system(size: 13, weight: .medium)).foregroundStyle(.white.faint(0.6)) }
+                        Button(lab.scan == nil ? "Scan" : "Scan again") { lab.startScan() }.buttonStyle(InkPill(fill: Dawn.tangerine, text: Dawn.mark))
                     }
                 }
             }
             StorageBar(groups: lab.groups, free: lab.free, total: lab.total, busy: lab.scanning).frame(height: 38)
             if lab.scan == nil, !lab.scanning {
-                Text("The scan stays on this Mac and only reads. macOS may ask to let Tactile look into a few folders.").font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(0.7))
+                Text("The scan stays on this Mac and only reads. macOS may ask to let Tactile look into a few folders.").font(.system(size: 13, weight: .medium)).foregroundStyle(.white.faint(0.7))
             } else {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 210), spacing: 18)], alignment: .leading, spacing: 10) {
                     ForEach(Array(lab.groups.enumerated()), id: \.element.id) { i, g in GroupRow(group: g, color: StorageBar.color(i)) }
@@ -207,7 +207,7 @@ struct StoragePage: View {
         }
         .padding(26)
         .foregroundStyle(.white)
-        .background(RoundedRectangle(cornerRadius: 30, style: .continuous).fill(Dawn.ink))
+        .slab(30)
         .environment(\.colorScheme, .dark)
     }
 
@@ -225,7 +225,7 @@ struct StoragePage: View {
             } else { Text(lab.message ?? "").font(.system(size: 14, weight: .semibold)); Spacer() }
             Button { lab.dismissResult() } label: { Image(systemName: "xmark").font(.system(size: 12, weight: .bold)).frame(width: 28, height: 28).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityLabel("Dismiss")
         }
-        .foregroundStyle(Dawn.ink).padding(18).background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Dawn.amber))
+        .foregroundStyle(Dawn.ink).padding(18).background(RoundedRectangle(cornerRadius: corner(24), style: .continuous).fill(Dawn.amber))
     }
 }
 
@@ -238,9 +238,11 @@ final class StorageNav: ObservableObject {
 
 struct InkPill: ButtonStyle {
     var fill: Color = Dawn.ink, text: Color = .white
+    /// Ink on a dark floor would vanish.
+    private var own: Bool { fill == Dawn.ink && LookBook.shared.dark }
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.system(size: 14, weight: .bold)).foregroundStyle(text).lineLimit(1).padding(.horizontal, 18).frame(height: 38)
-            .background(Capsule().fill(fill)).scaleEffect(configuration.isPressed ? 0.95 : 1).animation(.spring(duration: 0.2), value: configuration.isPressed).contentShape(Capsule())
+        configuration.label.font(.system(size: 14, weight: .bold)).foregroundStyle(own ? Dawn.ink : text).lineLimit(1).padding(.horizontal, 18).frame(height: 38)
+            .background(Pill().fill(own ? Dawn.cream : fill)).scaleEffect(configuration.isPressed ? 0.95 : 1).animation(.spring(duration: 0.2), value: configuration.isPressed).contentShape(Pill())
     }
 }
 
@@ -256,7 +258,7 @@ struct StorageBar: View {
                 Rectangle().fill(.white.opacity(0.13))
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: corner(12), style: .continuous))
         .opacity(busy ? 0.5 : 1)
         .accessibilityElement().accessibilityLabel("\(Bytes.text(free)) free of \(Bytes.text(total))")
     }
@@ -268,7 +270,7 @@ private struct GroupRow: View {
     var body: some View {
         Button { open = !group.top.isEmpty } label: {
             HStack(spacing: 10) {
-                RoundedRectangle(cornerRadius: 4).fill(color).frame(width: 14, height: 14)
+                RoundedRectangle(cornerRadius: corner(4)).fill(color).frame(width: 14, height: 14)
                 Text(group.name).font(.system(size: 14, weight: .semibold)).lineLimit(1)
                 Spacer(minLength: 4)
                 Text(Bytes.text(group.bytes)).font(.system(size: 14, weight: .heavy)).monospacedDigit().fixedSize()
@@ -297,7 +299,7 @@ private struct PileCard: View {
             VStack(alignment: .leading, spacing: 0) {
                 ZStack(alignment: .bottomLeading) {
                     ForEach(0..<3) { i in
-                        RoundedRectangle(cornerRadius: 14, style: .continuous).fill(i == 2 ? Dawn.tangerine : i == 1 ? Dawn.amber : Dawn.sky)
+                        RoundedRectangle(cornerRadius: corner(14), style: .continuous).fill(i == 2 ? Dawn.tangerine : i == 1 ? Dawn.amber : Dawn.sky)
                             .frame(width: 64, height: 78).rotationEffect(.degrees((Double(i) - 1) * (hover ? 17 : 9)), anchor: .bottom)
                     }
                     Image(systemName: kind.symbol).font(.system(size: 24, weight: .bold)).foregroundStyle(Dawn.ink).frame(width: 64, height: 78).rotationEffect(.degrees(hover ? 17 : 9), anchor: .bottom)
@@ -308,10 +310,10 @@ private struct PileCard: View {
                 Text(kind.label).font(.system(size: 15, weight: .heavy))
                 Text(list.isEmpty ? "All clear" : "\(list.count) to swipe").font(.system(size: 12, weight: .medium)).opacity(0.7)
             }
-            .foregroundStyle(Dawn.ink)
+            .foregroundStyle(Dawn.text)
             .padding(18).frame(maxWidth: .infinity, alignment: .leading).frame(height: 214)
-            .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(.white.opacity(hover ? 0.85 : 0.6)))
-            .contentShape(RoundedRectangle(cornerRadius: 26))
+            .background(RoundedRectangle(cornerRadius: corner(26), style: .continuous).fill(Dawn.row).overlay(RoundedRectangle(cornerRadius: corner(26), style: .continuous).fill(Dawn.row.opacity(hover ? 1 : 0))))
+            .contentShape(RoundedRectangle(cornerRadius: corner(26)))
         }
         .buttonStyle(.plain).disabled(list.isEmpty)
         .onHover { h in withAnimation(.spring(duration: 0.3, bounce: 0.4)) { hover = h && !list.isEmpty } }
@@ -336,7 +338,7 @@ private struct SwipeDeck: View {
         let cards = lab.pile(kind)
         VStack(spacing: 16) {
             HStack {
-                Button(action: close) { Label("Storage", systemImage: "chevron.left") }.buttonStyle(InkPill(fill: .white.opacity(0.6), text: Dawn.ink))
+                Button(action: close) { Label("Storage", systemImage: "chevron.left") }.buttonStyle(InkPill(fill: Dawn.row, text: Dawn.text))
                 Spacer()
                 VStack(spacing: 0) { Text(kind.label).font(.system(size: 20, weight: .heavy).width(.expanded)); Text(cards.isEmpty ? "Done" : "\(cards.count) left · \(kind.blurb)").font(.system(size: 13, weight: .medium)).opacity(0.7) }
                 Spacer()
@@ -348,7 +350,7 @@ private struct SwipeDeck: View {
                     if cards.isEmpty {
                         VStack(spacing: 14) {
                             Text("CLEAR").font(.giant(110)).tracking(-4)
-                            HStack { Button("Back to storage", action: close).buttonStyle(InkPill(fill: .white.opacity(0.6), text: Dawn.ink)); if !lab.bin.isEmpty { Button("Review the bin", action: review).buttonStyle(InkPill()) } }
+                            HStack { Button("Back to storage", action: close).buttonStyle(InkPill(fill: Dawn.row, text: Dawn.text)); if !lab.bin.isEmpty { Button("Review the bin", action: review).buttonStyle(InkPill()) } }
                         }
                     }
                     ForEach(Array(cards.prefix(4).enumerated()).reversed(), id: \.element.id) { i, c in
@@ -368,14 +370,14 @@ private struct SwipeDeck: View {
             }
             if let c = cards.first {
                 HStack(spacing: 14) {
-                    round("arrow.uturn.backward", "Undo", .white.opacity(0.6), 46) { lab.undo() }.disabled(!lab.canUndo).opacity(lab.canUndo ? 1 : 0.4)
+                    round("arrow.uturn.backward", "Undo", Dawn.row, 46) { lab.undo() }.disabled(!lab.canUndo).opacity(lab.canUndo ? 1 : 0.4)
                     round("trash.fill", "Bin it (←)", Dawn.tangerine, 68) { fly(c, keep: false) }
                     round("checkmark", "Keep it (→)", Dawn.sky, 68) { fly(c, keep: true) }
-                    round("eye.fill", "Look inside (space)", .white.opacity(0.6), 46) { look = URL(fileURLWithPath: c.path) }
+                    round("eye.fill", "Look inside (space)", Dawn.row, 46) { look = URL(fileURLWithPath: c.path) }
                 }
             }
         }
-        .foregroundStyle(Dawn.ink)
+        .foregroundStyle(Dawn.text)
         .padding(20)
         .quickLookPreview($look)
         .focusable().focusEffectDisabled().focused($focused)
@@ -389,7 +391,7 @@ private struct SwipeDeck: View {
     }
 
     private func round(_ s: String, _ help: String, _ c: Color, _ z: CGFloat, _ act: @escaping () -> Void) -> some View {
-        Button(action: act) { Image(systemName: s).font(.system(size: z * 0.36, weight: .black)).foregroundStyle(Dawn.ink).frame(width: z, height: z).background(Circle().fill(c)).contentShape(Circle()) }.buttonStyle(.plain).help(help).accessibilityLabel(help)
+        Button(action: act) { Image(systemName: s).font(.system(size: z * 0.36, weight: .black)).foregroundStyle(c == Dawn.row ? Dawn.text : Dawn.ink).frame(width: z, height: z).background(Circle().fill(c)).contentShape(Circle()) }.buttonStyle(.plain).help(help).accessibilityLabel(help)
     }
 
     private func settle(_ x: CGFloat, _ predicted: CGFloat, _ c: Candidate) {
@@ -422,11 +424,11 @@ private struct FileCard: View {
         VStack(alignment: .leading, spacing: 0) {
             ZStack {
                 Rectangle().fill(LinearGradient(colors: item.kind == .duplicates ? [Dawn.sky, Color(red: 0.75, green: 0.9, blue: 1)] : item.kind == .leftovers ? [Dawn.amber, Dawn.cream] : [Dawn.tangerine, Dawn.amber], startPoint: .topTrailing, endPoint: .bottomLeading))
-                if let thumb { Image(nsImage: thumb).resizable().interpolation(.high).scaledToFit().clipShape(RoundedRectangle(cornerRadius: 10)).padding(24).shadow(color: .black.opacity(0.25), radius: 14, y: 8) }
+                if let thumb { Image(nsImage: thumb).resizable().interpolation(.high).scaledToFit().clipShape(RoundedRectangle(cornerRadius: corner(10))).padding(24).shadow(color: .black.opacity(0.25), radius: 14, y: 8) }
             }
             .overlay(alignment: lean < 0 ? .topTrailing : .topLeading) {
                 Text(lean < 0 ? "BIN" : "KEEP").font(.giant(44)).tracking(-1).padding(.horizontal, 14).padding(.vertical, 2).foregroundStyle(lean < 0 ? .white : Dawn.ink)
-                    .background(RoundedRectangle(cornerRadius: 12).fill(lean < 0 ? Dawn.ink : .white)).rotationEffect(.degrees(lean < 0 ? 10 : -10)).padding(24).opacity(min(abs(Double(lean)) * 1.3, 1))
+                    .background(RoundedRectangle(cornerRadius: corner(12)).fill(lean < 0 ? Dawn.ink : .white)).rotationEffect(.degrees(lean < 0 ? 10 : -10)).padding(24).opacity(min(abs(Double(lean)) * 1.3, 1))
             }
             VStack(alignment: .leading, spacing: 5) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) { Text(b.0).font(.giant(56)).tracking(-2); Text(b.1).font(.system(size: 20, weight: .heavy)) }
@@ -437,7 +439,7 @@ private struct FileCard: View {
             .padding(20).frame(maxWidth: .infinity, alignment: .leading).foregroundStyle(Dawn.ink).opacity(front ? 1 : 0)
         }
         .background(Color(red: 1, green: 0.985, blue: 0.96))
-        .clipShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: corner(34), style: .continuous))
         .shadow(color: Dawn.ink.opacity(0.18), radius: 22, y: 12)
         .contextMenu { Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: item.path)]) } }
         .task(id: item.path) { thumb = await Self.picture(item.path) }
@@ -467,26 +469,26 @@ private struct BinReview: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Button(action: close) { Label("Back", systemImage: "chevron.left") }.buttonStyle(InkPill(fill: .white.opacity(0.6), text: Dawn.ink))
+                Button(action: close) { Label("Back", systemImage: "chevron.left") }.buttonStyle(InkPill(fill: Dawn.row, text: Dawn.text))
                 Spacer()
-                Button { lab.emptyBin(); StorageNav.shared.pile = nil; close() } label: { Text("Move \(lab.bin.count) to the Trash · \(Bytes.text(lab.binBytes))") }.buttonStyle(InkPill(fill: Dawn.tangerine, text: Dawn.ink)).disabled(lab.bin.isEmpty || lab.moving)
+                Button { lab.emptyBin(); StorageNav.shared.pile = nil; close() } label: { Text("Move \(lab.bin.count) to the Trash · \(Bytes.text(lab.binBytes))") }.buttonStyle(InkPill(fill: Dawn.tangerine, text: Dawn.mark)).disabled(lab.bin.isEmpty || lab.moving)
             }
             ScrollView {
                 LazyVStack(spacing: 6) {
                     ForEach(lab.bin) { c in
                         HStack(spacing: 12) {
-                            Image(systemName: c.kind.symbol).font(.system(size: 15, weight: .bold)).frame(width: 36, height: 36).background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Dawn.amber))
+                            Image(systemName: c.kind.symbol).font(.system(size: 15, weight: .bold)).frame(width: 36, height: 36).background(RoundedRectangle(cornerRadius: corner(11), style: .continuous).fill(Dawn.amber))
                             VStack(alignment: .leading, spacing: 1) { Text(c.name).font(.system(size: 14, weight: .bold)); Text(c.place).font(.system(size: 12)).opacity(0.65) }.lineLimit(1).truncationMode(.middle)
                             Spacer()
                             Text(Bytes.text(c.bytes)).font(.system(size: 15, weight: .heavy)).monospacedDigit()
                             Button("Keep") { lab.unbin(c) }
                         }
-                        .padding(10).background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(.white.opacity(0.6)))
+                        .padding(10).background(RoundedRectangle(cornerRadius: corner(18), style: .continuous).fill(Dawn.row))
                     }
                 }
             }
             Text("Everything goes to the Trash, and you can put it back.").font(.system(size: 13, weight: .medium)).opacity(0.7)
         }
-        .foregroundStyle(Dawn.ink).padding(20)
+        .foregroundStyle(Dawn.text).padding(20)
     }
 }

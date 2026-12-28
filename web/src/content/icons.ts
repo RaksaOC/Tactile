@@ -1,4 +1,4 @@
-// The 29 tools: the word it shows, a short line, the tile's colour, the drawing.
+// The 35 tools: the word it shows, a short line, the tile's colour, the drawing.
 import type { Tool } from '../models/content';
 const T='#ff5a1f',A='#f59a00',S='#2a9df0',K='#26292c',G='#7d868d',R='#e8321c';
 export const TOOLS: Tool[]=[
@@ -16,9 +16,15 @@ export const TOOLS: Tool[]=[
 ['TUNE','Ten bands. Drag the curve',R,'M3 15c3 0 3-8 6-8s3 9 6 9 3-6 6-6'],
 ['COPY','Every copy, remembered',T,'M8 8h11v12H8zM5 16V4h11'],
 ['STATS','CPU, memory and more, up top',K,'M4 20V12M9 20V5M14 20v-9M19 20V8'],
+['FANS','Your curve, not a guess',S,'M12 12c0-4 1-8 4-8s3 5-4 8zM12 12c4 0 8 1 8 4s-5 3-8-4zM12 12c0 4-1 8-4 8s-3-5 4-8zM12 12c-4 0-8-1-8-4s5-3 8 4z'],
+['AGENTS','Your coding agents, in the notch',K,'M4 5h16v14H4zM8 10l3 2.500-3 2.500M13 15h4'],
 ['WIDGETS','Forty-three of them, on your desktop',A,'M4 4h7v7H4zM13 4h7v7h-7zM4 13h16v7H4z'],
 ['AWAKE','Lid shut, still working',A,'M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 10h2a2 2 0 0 1 0 4h-2M8 3v2.500M12 3v2.500'],
 ['QUICK','macOS without the waiting',R,'M13 3L5 13.500h6L10 21l8-11h-6z'],
+['ALIVE','Panels that arrive in style',T,'M12 3c3.500 4.500 6 7.500 6 11a6 6 0 0 1-12 0c0-3.500 2.500-6.500 6-11zM9.500 14.500a2.500 2.500 0 0 0 2.500 2.500'],
+['WALL','A desktop that moves',S,'M3 5h18v12H3zM3 14c3-4 6-4 9-1s6 2 9-2M9 20h6'],
+['GLOW','Your screen lights your face',A,'M3 5h18v14H3zM7 9h10v6H7z'],
+['LOOK','Your colours, your corners',R,'M12 4a8 8 0 1 0 0 16c1.500 0 1.500-1.500 1-2.500s0-2.500 1.500-2.500H17a3 3 0 0 0 3-3c0-4.500-3.500-8-8-8zM8 11h.01M11.500 8h.01M15.500 10h.01'],
 ['ALARM','Move it and it screams',R,'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4'],
 ['LIGHT','It knows when the room goes dark',A,'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M18.700 5.300l-1.400 1.400M6.700 17.300l-1.400 1.400'],
 ['WEIGH','Your trackpad is a scale',G,'M4 9h16l-1.500 11h-13zM12 9V4M8 4h8'],

@@ -42,6 +42,27 @@ A volume slider for every app that plays sound, up to 150%, with its own equalis
 
 ![Mixer and equaliser](docs/images/mixer.png)
 
+### Alive
+Panels don't just appear, they arrive. Pick one of seven effects and everything Tactile shows on screen follows it: **Mist**, **Fold**, **Thread**, **Ribbon**, **Droplet**, **Stardust** and **Symbiote**. Set how strong and how fast, or turn it off.
+
+![The Alive page](docs/images/alive.png)
+![Droplet](docs/images/alive-droplet.png)
+![Stardust](docs/images/alive-stardust.png)
+![Ribbon](docs/images/alive-ribbon.png)
+![Symbiote](docs/images/alive-symbiote.png)
+
+### Live wallpaper, ring light and look
+**Live Wallpaper** puts a moving scene behind your icons, and many answer to the pointer. **Ring Light** lights your face from the edges of the screen, from its page or the notch's camera tab. **Look** changes Tactile itself: its colours, corners, contrast, brightness and lettering.
+
+![Live wallpapers](docs/images/wallpaper.png)
+![Ring Light](docs/images/ring.png)
+![Look](docs/images/look.png)
+
+### Stats and fans
+**Stats** shows the processor core by core, memory, graphics, network, disk, heat, and which apps use them. **Fans** follows a curve you draw, a steady speed, or macOS. Tactile asks for your password once to set speeds, stays inside the range each fan reports, and macOS takes the fans back whenever Tactile quits.
+
+![Fans](docs/images/fans.png)
+
 ### Storage
 See what fills the disk, by group, then clean it by swiping: left for the bin, right to keep. The arrow keys and two fingers on the trackpad work too. Four piles are waiting after a scan:
 
@@ -136,7 +157,7 @@ Live activities in the closed notch:
 | Control Pad | Hold Right ⌥: the trackpad becomes edge sliders, buttons and drawn shapes |
 | Window Snapping | Snap layouts when you drag a window to the top, snap assist for the other zones, edge and corner snapping, keyboard shortcuts with ½ → ⅔ → ⅓ cycling, gaps, restore on drag, portrait-aware layouts |
 | Mouse & Scroll | Reverse the mouse wheel and trackpad separately, linear or smooth wheel scrolling, modifier keys while scrolling (sideways, slow, fast, zoom), pointer acceleration off or custom, back/forward buttons in every app, middle-button drag scrolling, button actions, double-click filter, per-app exceptions |
-| Notch | Dynamic-Island notch: music, HUDs, charger/ports/Bluetooth (with AirPods battery) activities, alarm & metronome status, disk LED, shelf, mirror, calendar, stats |
+| Notch | Dynamic-Island notch: swipe sideways between tabs; what your AI coding agents are doing, music, HUDs, charger/ports/Bluetooth (with AirPods battery) activities, alarm & metronome status, disk LED, shelf, mirror, calendar, stats |
 | Clipboard | History of the text, images and files you copy. Press ⇧⌘V for a searchable popup by the pointer: ↩ pastes, ⌘1–9 quick-paste, pin and delete. Passwords marked private by password managers are skipped |
 | Menu Bar | System stats in the menu bar (CPU with mini graph, GPU, memory, network, temperature, fans, power, disk) with detail menus and top processes; Tactile widgets (control pad, window layouts, clipboard, keep awake, lid angle, slap, notch) as their own menu bar icons with quick controls; hide menu bar icons behind an arrow |
 | Animations & Gestures | Thirteen one-switch speed-ups (Mission Control, Dock, window, sheet, Quick Look, Finder animations, drag windows with ⌃⌘, key repeat), plus trackpad haptics for Mission Control, App Exposé, Spaces, pinch, spread and scroll ticks |
@@ -144,6 +165,10 @@ Live activities in the closed notch:
 | Slap | Slap the Mac for sounds; single/double/triple slap actions |
 | Knock Codes | Gentle knock patterns ("2 1", "3 1"…) run actions |
 | Hinge | Live angle overlay, two-way screen fade, creak sound, lid flick action, break and screen-angle reminders |
+| Alive | Seven ways for panels to arrive and leave, with strength and speed |
+| Live Wallpaper | Moving scenes behind the desktop icons, one per screen if you like, changing by themselves if you want |
+| Ring Light | Light from the edges of the screen, for calls and dark rooms |
+| Look | Colours, shape, corners, brightness, contrast and lettering of Tactile |
 
 ## Sensors
 | Page | Hardware | Features |
@@ -161,6 +186,8 @@ Live activities in the closed notch:
 | Charging | Charge limit from 20 to 100%, full once, full by a set time, run down, heat pause, menu bar battery |
 | Ports & Cables | Top-down port visualizer, cable inspector (lanes, active/optical, orientation), live transfer per external drive |
 | Power & Thermals | Charger checker, battery + power history charts, SoC/battery/SSD temperatures, fan speeds, heat alerts |
+| Stats | Processor per core, memory, graphics, network, disk, heat, and the apps using them |
+| Fans | Your own curve, a steady speed, full, or macOS |
 | Bluetooth | Paired devices, RSSI, AirPods L/R/case battery, proximity lock |
 | Wi‑Fi & Network | Signal/noise/link rate, speed graphs, signal walk (rank rooms), actions when joining a network |
 | Disks | Live read/write per drive, notch activity LED |
@@ -180,7 +207,12 @@ For reliable closed-lid mode, click **Install…** on the Awake & Lid page once.
 
 For charge limits below 80%, click **Allow…** on the Charging page once. It adds `/etc/sudoers.d/tactile-charge`, which lets Tactile write only the two values macOS keeps its charge limit in. **Remove** deletes it.
 
-Then grant Accessibility (and any other permission a feature asks for) on the **General & Permissions** page.
+For fan control, click **Allow…** on the Fans page once. It installs a small helper, `/Library/PrivilegedHelperTools/local.tactile.fan`, and `/etc/sudoers.d/tactile-fan`, which lets Tactile start only that helper. All it can do is set fan speeds.
+
+Then grant Accessibility (and any other permission a feature asks for) on the **Permissions** page.
+
+### New versions
+From 1.4.0, Tactile asks GitHub once a day whether there is a newer version and shows **Update** or **Later**. Nothing is installed until you click Update, and only a file with the right digest, signed by the same developer, is accepted. Turn the check off in **General**.
 
 ## Build
     ./scripts/build.sh          # builds, signs, installs ~/Applications/Tactile.app
@@ -195,7 +227,7 @@ Tactile's look is **glass over aluminium**: machined surfaces, clear glass with 
 
 1. **Feel first.** Every tool answers to touch: a finger, a slap, a hinge. Haptics confirm what your eyes don't need to.
 2. **Quiet until needed.** Nothing on screen until you ask for it, then it appears where your hands already are.
-3. **Yours, and only yours.** No accounts and no analytics. What Tactile reads stays on your Mac; the only thing it fetches is album artwork, while Spotify is playing.
+3. **Yours, and only yours.** No accounts and no analytics. What Tactile reads stays on your Mac. It fetches album artwork while Spotify is playing, and asks GitHub once a day for a new version, which you can turn off.
 4. **Always reversible.** Every switch turns off cleanly and puts macOS back exactly how it was.
 
 The website's sources are in `web/` (TypeScript, three.js, Lenis; `npm install && npm run build`, which checks the types first), built into `site/` and served at [tactile.chanraksa.com](https://tactile.chanraksa.com).
@@ -206,16 +238,17 @@ Sources/Tactile/
   App/        start-up, the main window, the menu bar, onboarding, settings
   Models/     the saved settings and the shapes that can be drawn
   Services/   what talks to the Mac: sensors, multitouch, sound, light, keys, now playing
-  Features/   one folder per area: Launcher, Power, Mixer, Trackpad, Lid, Desk, Notch, Storage, Devices, Widgets
+  Features/   one folder per area: Launcher, Power, Mixer, Trackpad, Lid, Desk, Notch, Storage, Devices, Widgets, Alive, Symbiote, Wallpaper, RingLight, Stats, Look, Agents, Updates
   UI/         the look they all share, and the panels that float over the desktop
   Testing/    the self-test and the screenshot tools
 Sources/CSound          the mixer's audio thread
+Sources/TactileFan      the small helper that sets fan speeds
 Sources/TactileKit      shared by the app and its widgets
 Sources/TactileWidgets  the widgets on the Mac's desktop
 web/src/
   models/     the types everything else is written against
   scene/      the 3D stage, the MacBook and what its screen shows
-  content/    the film, the 29 tools, the notch
+  content/    the film, the 35 tools, the notch
   audio/      every sound, made in the browser
 ```
 

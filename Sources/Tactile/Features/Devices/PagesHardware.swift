@@ -16,8 +16,8 @@ struct PortsPage: View {
             VStack(alignment: .leading, spacing: 18) {
                 PortsView(monitor: monitor)
                     .frame(height: 620)
-                    .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color(white: 0.07)))
-                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .background(RoundedRectangle(cornerRadius: corner(18), style: .continuous).fill(Color(white: 0.07)))
+                    .clipShape(RoundedRectangle(cornerRadius: corner(18), style: .continuous))
                     .environment(\.colorScheme, .dark)
 
                 Text("Cable inspector").font(.title3.bold())
@@ -30,14 +30,14 @@ struct PortsPage: View {
                     Text("Live transfer").font(.title3.bold())
                     ForEach(external) { d in
                         HStack {
-                            Image(systemName: "externaldrive.fill").foregroundStyle(.orange)
+                            Image(systemName: "externaldrive.fill").foregroundStyle(Dawn.tangerine)
                             Text(d.name)
                             if let p = d.port { Text("USB-C \(p)").foregroundStyle(.secondary) }
                             Spacer()
                             Text("↓ \(NetworkLab.rate(d.read))   ↑ \(NetworkLab.rate(d.write))").monospacedDigit()
                         }
                         .padding(10)
-                        .background(RoundedRectangle(cornerRadius: 10).fill(Color.secondary.opacity(0.1)))
+                        .background(RoundedRectangle(cornerRadius: corner(10)).fill(Color.secondary.opacity(0.1)))
                     }
                 }
 
@@ -78,11 +78,11 @@ struct PortsPage: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Color.secondary.opacity(0.08)))
+        .background(RoundedRectangle(cornerRadius: corner(12)).fill(Color.secondary.opacity(0.08)))
     }
 
     private func tag(_ s: String, _ c: Color) -> some View {
-        Text(s).font(.caption2.bold()).padding(.horizontal, 6).padding(.vertical, 2).background(Capsule().fill(c.opacity(0.2))).foregroundStyle(c)
+        Text(s).font(.caption2.bold()).padding(.horizontal, 6).padding(.vertical, 2).background(Pill().fill(c.opacity(0.2))).foregroundStyle(c)
     }
 }
 
@@ -112,10 +112,10 @@ struct PowerPage: View {
                 Divider().overlay(Color.white.opacity(0.15))
                 VStack(alignment: .leading, spacing: 6) {
                     Label(verdict.0, systemImage: "powerplug.fill").font(.headline).foregroundStyle(verdict.2)
-                    Text(verdict.1).font(.caption).foregroundStyle(.white.opacity(0.7)).fixedSize(horizontal: false, vertical: true)
+                    Text(verdict.1).font(.caption).foregroundStyle(.white.faint(0.7)).fixedSize(horizontal: false, vertical: true)
                     if b.external, b.adapterWatts > 0 {
                         Text(String(format: "%@ · %d W · %.0f V × %.2f A", b.adapterName.ifEmpty("Adapter"), b.adapterWatts, b.adapterVolts, b.adapterAmps))
-                            .font(.caption2).foregroundStyle(.white.opacity(0.5))
+                            .font(.caption2).foregroundStyle(.white.faint(0.5))
                     }
                 }
                 .frame(maxWidth: 320, alignment: .leading)
@@ -148,7 +148,7 @@ struct PowerPage: View {
                     .frame(height: 170)
                     Chart(pts) { s in
                         BarMark(x: .value("Time", Date(timeIntervalSince1970: s.t)), y: .value("Watts", s.watts))
-                            .foregroundStyle(.orange.gradient)
+                            .foregroundStyle(Dawn.tangerine.gradient)
                     }
                     .frame(height: 110)
                 }
@@ -199,8 +199,8 @@ struct PowerPage: View {
 
     private func stat(_ icon: String, _ label: String, _ value: String) -> some View {
         HStack {
-            Image(systemName: icon).foregroundStyle(.white.opacity(0.5)).frame(width: 18)
-            Text(label).foregroundStyle(.white.opacity(0.6))
+            Image(systemName: icon).foregroundStyle(.white.faint(0.5)).frame(width: 18)
+            Text(label).foregroundStyle(.white.faint(0.6))
             Spacer(minLength: 12)
             Text(value).monospacedDigit()
         }
@@ -294,11 +294,11 @@ struct NetworkPage: View {
                     BigValue(value: net.rssi != 0 ? "\(net.rssi)" : "—", unit: "dBm", caption: quality)
                     Text(net.ssid ?? (net.locationAuthorized ? "Not connected" : "Network name hidden (needs Location)"))
                         .font(.system(size: 13, weight: .semibold))
-                    Text("\(net.band) · noise \(net.noise) dBm · \(Int(net.txRate)) Mb/s link").font(.caption).foregroundStyle(.white.opacity(0.6))
+                    Text("\(net.band) · noise \(net.noise) dBm · \(Int(net.txRate)) Mb/s link").font(.caption).foregroundStyle(.white.faint(0.6))
                 }
                 .frame(width: 280, alignment: .leading)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Signal").font(.caption).foregroundStyle(.white.opacity(0.6))
+                    Text("Signal").font(.caption).foregroundStyle(.white.faint(0.6))
                     Sparkline(values: net.signalHistory, range: -95 ... -30, color: Dawn.sky)
                     HStack {
                         Text("↓ \(NetworkLab.rate(net.down))").foregroundStyle(.green)
@@ -400,7 +400,7 @@ struct DisksPage: View {
                         if let p = d.port { Text("on USB-C \(p)").foregroundStyle(.secondary) }
                         Spacer()
                         Text("↓ \(NetworkLab.rate(d.read))").foregroundStyle(.green).frame(width: 110, alignment: .trailing)
-                        Text("↑ \(NetworkLab.rate(d.write))").foregroundStyle(.orange).frame(width: 110, alignment: .trailing)
+                        Text("↑ \(NetworkLab.rate(d.write))").foregroundStyle(Dawn.tangerine).frame(width: 110, alignment: .trailing)
                     }
                     .monospacedDigit()
                 }

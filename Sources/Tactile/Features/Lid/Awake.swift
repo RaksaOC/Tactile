@@ -134,14 +134,16 @@ enum AwakeHelper {
 
     /// Checks a sudoers rule and puts it in place. The rule must not contain a single quote.
     static func installRule(_ rule: String, file: String, for what: String, prompt: String) -> String? {
-        let script = """
+        runAsAdmin(ruleScript(rule, file: file, for: what), prompt: prompt)
+    }
+    static func ruleScript(_ rule: String, file: String, for what: String) -> String {
+        """
         t=$(/usr/bin/mktemp) && \
         /bin/echo '# Added by Tactile for \(what). Remove with: sudo rm \(file)' > "$t" && \
         /bin/echo '\(rule)' >> "$t" && \
         /usr/sbin/visudo -cf "$t" >/dev/null && \
         /usr/bin/install -m 0440 -o root -g wheel "$t" \(file); r=$?; /bin/rm -f "$t"; exit $r
         """
-        return runAsAdmin(script, prompt: prompt)
     }
 
     static func uninstall() -> String? {
@@ -472,7 +474,7 @@ struct AwakePage: View {
                         .textFieldStyle(.roundedBorder).frame(maxWidth: 320)
                 }
             } header: { Text("Keep awake") } footer: {
-                Footnote("Stops idle sleep, like Amphetamine or caffeinate. Sessions end on their own at the battery limit below.")
+                Footnote("Stops idle sleep. Sessions end on their own at the battery limit below.")
             }
 
             Section {
@@ -513,7 +515,7 @@ struct AwakePage: View {
             VStack(alignment: .leading, spacing: 6) {
                 Image(systemName: heroSymbol).font(.system(size: 34, weight: .semibold)).foregroundStyle(heroColor)
                 Text(heroTitle).font(.system(size: 24, weight: .bold, design: .rounded))
-                Text(heroDetail).font(.callout).foregroundStyle(.white.opacity(0.7)).lineLimit(2)
+                Text(heroDetail).font(.callout).foregroundStyle(.white.faint(0.7)).lineLimit(2)
             }
             Spacer()
             VStack(alignment: .leading, spacing: 8) {
@@ -567,8 +569,8 @@ struct AwakePage: View {
 
     private func chip(_ symbol: String, _ title: String, _ value: String) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: symbol).frame(width: 22).foregroundStyle(.white.opacity(0.8))
-            Text(title).foregroundStyle(.white.opacity(0.55))
+            Image(systemName: symbol).frame(width: 22).foregroundStyle(.white.faint(0.8))
+            Text(title).foregroundStyle(.white.faint(0.55))
             Spacer()
             Text(value).foregroundStyle(.white).monospacedDigit()
         }

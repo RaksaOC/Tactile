@@ -429,10 +429,10 @@ struct VolumeBar: View {
         GeometryReader { g in
             let w = g.size.width, h = g.size.height, x = h / 2 + (w - h) * value / Self.top, full = h / 2 + (w - h) / Self.top
             ZStack(alignment: .leading) {
-                Capsule().fill(Dawn.ink.opacity(0.1))
-                Capsule().fill(muted ? AnyShapeStyle(Dawn.steel.opacity(0.5)) : AnyShapeStyle(LinearGradient(colors: [Dawn.tangerine, Dawn.amber], startPoint: .leading, endPoint: .trailing))).frame(width: x + h / 2)
-                if !muted, level > 0.001 { Capsule().fill(.white.opacity(0.35)).frame(width: max((x - h / 2 - 5) * min(pow(level, 0.6), 1), 0), height: h - 10).offset(x: 5) }
-                Rectangle().fill(Dawn.ink.opacity(0.35)).frame(width: 1.5, height: h * 0.45).offset(x: full - 0.75)
+                Pill().fill(Dawn.text.opacity(0.1))
+                Pill().fill(muted ? AnyShapeStyle(Dawn.steel.opacity(0.5)) : AnyShapeStyle(LinearGradient(colors: [Dawn.tangerine, Dawn.amber], startPoint: .leading, endPoint: .trailing))).frame(width: x + h / 2)
+                if !muted, level > 0.001 { Pill().fill(.white.opacity(0.35)).frame(width: max((x - h / 2 - 5) * min(pow(level, 0.6), 1), 0), height: h - 10).offset(x: 5) }
+                Rectangle().fill(Dawn.text.opacity(0.35)).frame(width: 1.5, height: h * 0.45).offset(x: full - 0.75)
                 Circle().fill(.white).shadow(color: .black.opacity(0.2), radius: 2, y: 1).frame(width: h - 4, height: h - 4).offset(x: x - h / 2 + 2)
             }
             .contentShape(Rectangle())
@@ -440,7 +440,7 @@ struct VolumeBar: View {
                 var v = min(max(Double((d.location.x - h / 2) / (w - h)) * Self.top, 0), Self.top)
                 if abs(v - 1) < 0.03 { v = 1 }
                 v = (v * 100).rounded() / 100
-                if v != value { if v == 1 { Haptics.click() }; value = v }
+                if v != value { if v == 1 { Haptics.tick() }; value = v }
             })
         }
         .frame(height: 22)
@@ -468,7 +468,7 @@ struct PresetChips: View {
             ForEach(EQPreset.allCases) { p in
                 let on = store.config.mixer.gains == p.gains
                 Button { store.config.mixer.gains = p.gains; store.config.mixer.eqOn = true } label: {
-                    Text(p.label).font(.system(size: 11.5, weight: .bold)).foregroundStyle(on ? Dawn.ink : .white).lineLimit(1).fixedSize().padding(.horizontal, 11).frame(height: 26).background(Capsule().fill(on ? Dawn.cream : .white.opacity(0.12)))
+                    Text(p.label).font(.system(size: 11.5, weight: .bold)).foregroundStyle(on ? Dawn.ink : .white).lineLimit(1).fixedSize().padding(.horizontal, 11).frame(height: 26).background(Pill().fill(on ? Dawn.cream : .white.opacity(0.12)))
                 }
                 .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
             }

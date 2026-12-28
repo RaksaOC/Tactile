@@ -20,12 +20,12 @@ struct ControlPadPage: View {
                     Button("Open Settings") { Permissions.openAccessibilitySettings() }
                 }
                 .padding(10)
-                .background(RoundedRectangle(cornerRadius: 10).fill(Color.yellow.opacity(0.15)))
+                .background(RoundedRectangle(cornerRadius: corner(10)).fill(Color.yellow.opacity(0.15)))
             }
             PadView(model: preview, showTouches: false)
                 .frame(height: 210)
                 .padding(16)
-                .background(RoundedRectangle(cornerRadius: 16).fill(Color.black.opacity(0.88)))
+                .background(RoundedRectangle(cornerRadius: corner(16)).fill(Color.black.opacity(0.88)))
                 .environment(\.colorScheme, .dark)
             Picker("", selection: $padSection) {
                 Text("General").tag(0); Text("Edges").tag(1); Text("Buttons").tag(2); Text("Shapes").tag(3)
@@ -171,9 +171,24 @@ struct NotchPage: View {
                 SliderRow(title: "Hover delay", value: $store.config.notch.hoverDelay, range: 0...0.8) { "\(Int($0 * 1000)) ms" }
                 Toggle("Haptic tick on hover and open", isOn: $store.config.notch.haptics)
                 Toggle("Show a virtual notch on displays without one", isOn: $store.config.notch.virtualNotchOnOtherScreens)
+                Toggle("Swipe sideways to change tabs", isOn: $store.config.notch.swipe)
                 Button("Open the notch now") { NotchController.shared.toggle() }
             } footer: {
                 Footnote("Hover or click the notch to open it. Drag files onto it to drop them on the shelf.")
+            }
+            Section("Size") {
+                SliderRow(title: "Width when closed", value: $store.config.notch.extraWidth, range: NotchConfig.extras) { $0 < 1 ? "Notch" : "+\(Int($0))" }
+                SliderRow(title: "Width when open", value: $store.config.notch.openWidth, range: NotchConfig.openWidths)
+                SliderRow(title: "Height when open", value: $store.config.notch.openHeight, range: NotchConfig.openHeights)
+            }
+            .onChange(of: store.config.notch.extraWidth) { NotchController.shared.peek(open: false) }
+            .onChange(of: store.config.notch.openWidth) { NotchController.shared.peek(open: true) }
+            .onChange(of: store.config.notch.openHeight) { NotchController.shared.peek(open: true) }
+            NotchTabsEditor(store: store)
+            AgentSettings(store: store)
+            Section("Beside the closed notch") {
+                Picker("Left", selection: $store.config.notch.left) { ForEach(NotchGlance.allCases) { Text($0.label).tag($0) } }
+                Picker("Right", selection: $store.config.notch.right) { ForEach(NotchGlance.allCases) { Text($0.label).tag($0) } }
             }
             Section("Live activities (closed notch)") {
                 Toggle("Now playing: artwork & visualizer", isOn: $store.config.notch.musicActivity)
@@ -187,9 +202,6 @@ struct NotchPage: View {
             }
             Section {
                 Toggle("Network speed in the header", isOn: $store.config.network.speedInNotch)
-                Toggle("Calendar", isOn: $store.config.notch.calendar)
-                Toggle("File shelf (with AirDrop)", isOn: $store.config.notch.shelf)
-                Toggle("Camera mirror", isOn: $store.config.notch.mirror)
             } header: { Text("Open notch") } footer: {
                 Footnote("Now Playing reads Music and Spotify (macOS asks once to allow Tactile to control them). Play/pause/skip work for any player.")
             }
@@ -210,11 +222,11 @@ struct SlapPage: View {
             HStack(spacing: 24) {
                 VStack(alignment: .leading) {
                     BigValue(value: "\(slap.todayCount)", unit: "today", caption: String(format: "Hardest ever %.2f g", slap.hardest))
-                    Button("Test slap") { SlapController.shared.test() }.buttonStyle(.borderedProminent).tint(.orange)
+                    Button("Test slap") { SlapController.shared.test() }.buttonStyle(.borderedProminent).tint(Dawn.control)
                 }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Accelerometer (last 10 s)").font(.caption).foregroundStyle(.white.opacity(0.6))
-                    Sparkline(values: motion.seismo, range: 0...max(400, (motion.seismo.max() ?? 0)), color: .orange)
+                    Text("Accelerometer (last 10 s)").font(.caption).foregroundStyle(.white.faint(0.6))
+                    Sparkline(values: motion.seismo, range: 0...max(400, (motion.seismo.max() ?? 0)), color: Dawn.tangerine)
                 }
             }
         } content: {
@@ -268,11 +280,11 @@ struct KnockPage: View {
                 HStack(spacing: 22) {
                     if knock.live.isEmpty {
                         Text(store.config.knock.enabled ? "Knock gently on the palm rest…" : "Turn on knock codes below")
-                            .foregroundStyle(.white.opacity(0.6))
+                            .foregroundStyle(.white.faint(0.6))
                     }
                     ForEach(Array(knock.live.enumerated()), id: \.offset) { _, n in
                         HStack(spacing: 6) {
-                            ForEach(0..<n, id: \.self) { _ in Circle().fill(Color.orange).frame(width: 18, height: 18) }
+                            ForEach(0..<n, id: \.self) { _ in Circle().fill(Dawn.tangerine).frame(width: 18, height: 18) }
                         }
                         .transition(.scale.combined(with: .opacity))
                     }
@@ -281,7 +293,7 @@ struct KnockPage: View {
                 .animation(.spring(response: 0.3, dampingFraction: 0.6), value: knock.live)
                 if !knock.lastPattern.isEmpty {
                     Text("Last pattern: \(knock.lastPattern.replacingOccurrences(of: " ", with: " · "))\(knock.lastMatched.map { " → \($0)" } ?? " (no match)")")
-                        .font(.system(size: 13, weight: .medium, design: .rounded)).foregroundStyle(.white.opacity(0.7))
+                        .font(.system(size: 13, weight: .medium, design: .rounded)).foregroundStyle(.white.faint(0.7))
                 }
             }
         } content: {

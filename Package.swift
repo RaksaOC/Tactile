@@ -6,6 +6,7 @@ let package = Package(
     platforms: [.macOS(.v14)],
     targets: [
         .target(name: "CMultitouch", path: "Sources/CMultitouch"),
+        .executableTarget(name: "TactileFan", path: "Sources/TactileFan", linkerSettings: [.linkedFramework("IOKit")]), // sets the fans, as root; build.sh puts it in the app
         .target(name: "CSound", path: "Sources/CSound"), // the mixer's audio thread
         .target(name: "TactileKit", path: "Sources/TactileKit"),
         // The Mac widgets: an app extension, so it starts in NSExtensionMain. build.sh wraps it in an .appex.
@@ -23,6 +24,8 @@ let package = Package(
             linkerSettings: [
                 .linkedFramework("AppKit"),
                 .linkedFramework("WidgetKit"),
+                .linkedFramework("MetalKit"),
+                .linkedFramework("Metal"),
                 .linkedFramework("QuickLookThumbnailing"),
                 .linkedFramework("CoreAudio"),
                 .linkedFramework("AudioToolbox"),

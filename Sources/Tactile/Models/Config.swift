@@ -119,7 +119,7 @@ enum ActionKind: String, Codable, CaseIterable, Identifiable {
     case hapticTime, armAlarm, toggleDarkMode, focusTimer
     case toggleAwake, toggleClosedLid
     case navigateBack, navigateForward
-    case launcher, chargeFull, switcher
+    case launcher, chargeFull, switcher, ringLight
 
     var id: String { rawValue }
 
@@ -157,6 +157,7 @@ enum ActionKind: String, Codable, CaseIterable, Identifiable {
         case .navigateForward: return "Forward (⌘])"
         case .launcher: return "Open Launcher"
         case .chargeFull: return "Charge to 100% Once"
+        case .ringLight: return "Ring Light On / Off"
         case .switcher: return "Switcher"
         }
     }
@@ -195,6 +196,7 @@ enum ActionKind: String, Codable, CaseIterable, Identifiable {
         case .navigateForward: return "chevron.forward"
         case .launcher: return "text.magnifyingglass"
         case .chargeFull: return "bolt.fill"
+        case .ringLight: return "rectangle.inset.filled"
         case .switcher: return "macwindow.on.rectangle"
         }
     }
@@ -308,6 +310,17 @@ struct NotchConfig: Codable, Equatable {
     var mirror = true
     var haptics = true
     var virtualNotchOnOtherScreens = true
+    /// Two fingers sideways change the tab.
+    var swipe = true
+    var openWidth = 600.0
+    var openHeight = 214.0
+    /// Added to the closed notch, both sides together.
+    var extraWidth = 0.0
+    var left = NotchGlance.none
+    var right = NotchGlance.none
+    /// Empty until the tabs are edited; `pages` is what counts.
+    var tabs: [NotchPageSpec] = []
+    var buttons: [PadAction] = [PadAction(.screenshot), PadAction(.toggleDarkMode), PadAction(.ringLight), PadAction(.lockScreen)]
 }
 
 
@@ -562,6 +575,13 @@ struct Config: Codable, Equatable {
     var mixer = MixerConfig()
     var launcher = LauncherConfig()
     var switcher = SwitcherConfig()
+    var look = Theme()
+    var fans = FanConfig()
+    var wallpaper = WallpaperConfig()
+    var ring = RingConfig()
+    var agents = AgentConfig()
+    var alive = AliveConfig()
+    var updates = UpdateConfig()
 
     static let defaultButtons: [PadAction] = [
         PadAction(.playPause), PadAction(.missionControl), PadAction(.screenshot),
@@ -653,9 +673,9 @@ final class ConfigStore: ObservableObject {
     }
 
     /// Loads the file on top of the defaults, so settings added in later versions get their default values.
-    private static func load(_ url: URL) -> Config? {
+    static func load(_ url: URL) -> Config? {
         guard let data = try? Data(contentsOf: url),
-              let file = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              var file = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let defaultsData = try? JSONEncoder().encode(Config()),
               let defaults = try? JSONSerialization.jsonObject(with: defaultsData) as? [String: Any] else { return nil }
         func merge(_ base: [String: Any], _ over: [String: Any]) -> [String: Any] {
@@ -669,6 +689,7 @@ final class ConfigStore: ObservableObject {
             }
             return out
         }
+        if file["alive"] == nil, let old = file["symbiote"] { file["alive"] = old } // the first effect had a place of its own
         let merged = merge(defaults, file)
         guard let mergedData = try? JSONSerialization.data(withJSONObject: merged),
               var c = try? JSONDecoder().decode(Config.self, from: mergedData) else { return nil }

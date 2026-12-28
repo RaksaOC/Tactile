@@ -4,8 +4,8 @@ set -euo pipefail
 cd "${0:A:h}/.."
 
 APP=build/Tactile.app
-VERSION="${TACTILE_VERSION:-1.3.0}"
-BUILD="${TACTILE_BUILD:-4}"
+VERSION="${TACTILE_VERSION:-1.4.0}"
+BUILD="${TACTILE_BUILD:-5}"
 IDENTITY="${HOLDPAD_SIGN_IDENTITY:-$(security find-identity -v -p codesigning | awk -F'"' '/Apple Development/{print $2; exit}')}"
 
 # TACTILE_CONFIG=debug builds much faster while working on it.
@@ -15,6 +15,7 @@ swift build -c "$CONFIG" --arch arm64
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp ".build/$CONFIG/Tactile" "$APP/Contents/MacOS/Tactile"
+cp ".build/$CONFIG/TactileFan" "$APP/Contents/MacOS/TactileFan"
 
 if [[ ! -f Resources/AppIcon.icns ]]; then
   ICONDIR=$(mktemp -d)/AppIcon.iconset; mkdir -p "$ICONDIR"
@@ -82,6 +83,8 @@ for BIN in "$APP/Contents/MacOS/Tactile" "$EXT/Contents/MacOS/TactileWidgets"; d
   xcrun vtool -set-build-version macos 14.0 "$SDK_VERSION" -replace -output "$BIN" "$BIN"
 done
 codesign --force --sign "${IDENTITY:--}" --entitlements Resources/Widgets.entitlements "$EXT"
+
+codesign --force --sign "${IDENTITY:--}" --identifier local.tactile.fan "$APP/Contents/MacOS/TactileFan"
 
 if [[ -n "$IDENTITY" ]]; then
   codesign --force --sign "$IDENTITY" "$APP"

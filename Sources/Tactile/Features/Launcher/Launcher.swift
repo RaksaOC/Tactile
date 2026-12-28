@@ -25,7 +25,7 @@ final class LauncherController: NSObject, ObservableObject, NSWindowDelegate {
     private let files = FileFinder()
     private var store: ConfigStore { .shared }
 
-    var isVisible: Bool { panel?.isVisible ?? false }
+    var isVisible: Bool { panel?.isUp ?? false }
 
     func start() {
         if store.config.launcher.hotKey == .auto { store.config.launcher.hotKey = .optSpace }
@@ -48,6 +48,7 @@ final class LauncherController: NSObject, ObservableObject, NSWindowDelegate {
     func toggle() { isVisible ? close() : show() }
 
     func show() {
+        Haptics.play(.launcher)
         guard store.config.launcher.enabled else { return }
         inside = nil; confirming = nil
         query = ""; search()
@@ -60,6 +61,7 @@ final class LauncherController: NSObject, ObservableObject, NSWindowDelegate {
             p.setFrame(NSRect(x: f.midX - Self.size.width / 2, y: f.maxY - f.height * 0.16 - Self.size.height, width: Self.size.width, height: Self.size.height), display: true)
         }
         p.makeKeyAndOrderFront(nil)
+        Alive.shared.open(p)
         listen()
     }
 
@@ -67,7 +69,7 @@ final class LauncherController: NSObject, ObservableObject, NSWindowDelegate {
         files.stop()
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
-        panel?.orderOut(nil)
+        if isVisible { panel?.leave() }
     }
 
     func windowDidResignKey(_ notification: Notification) { close() }
@@ -241,8 +243,8 @@ struct LaunchIcon: View {
         switch icon {
         case .file(let p): Image(nsImage: Self.image(p)).resizable().frame(width: size, height: size)
         case .symbol(let s, let c):
-            Image(systemName: s).font(.system(size: size * 0.44, weight: .bold)).foregroundStyle(c == LaunchItem.sun ? Dawn.ink : .white)
-                .frame(width: size * 0.88, height: size * 0.88).background(RoundedRectangle(cornerRadius: size * 0.26, style: .continuous).fill(Color(nsColor: c))).frame(width: size, height: size)
+            Image(systemName: s).font(.system(size: size * 0.44, weight: .bold)).foregroundStyle(Dawn.on(Color(nsColor: c)))
+                .frame(width: size * 0.88, height: size * 0.88).background(RoundedRectangle(cornerRadius: corner(size * 0.26), style: .continuous).fill(Color(nsColor: c))).frame(width: size, height: size)
         }
     }
 }
@@ -266,7 +268,7 @@ private struct LaunchRow: View {
             Text(on ? "↩" : number < 9 ? "⌘\(number + 1)" : "").font(.system(size: 11, weight: .semibold, design: .rounded)).foregroundStyle(.secondary).frame(width: 26, alignment: .trailing)
         }
         .padding(.horizontal, 12).frame(height: Self.height(item))
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(on ? Dawn.tangerine.opacity(0.35) : .clear))
+        .background(RoundedRectangle(cornerRadius: corner(16), style: .continuous).fill(on ? Dawn.tangerine.opacity(0.35) : .clear))
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
@@ -297,9 +299,9 @@ struct LauncherPage: View {
                                 Image(systemName: s).foregroundStyle(Dawn.amber).frame(width: 18)
                                 Text(q).fontWeight(.semibold).lineLimit(1)
                                 Spacer(minLength: 0)
-                                Text(name).font(.system(size: 11)).foregroundStyle(.white.opacity(0.5))
+                                Text(name).font(.system(size: 11)).foregroundStyle(.white.faint(0.5))
                             }
-                            .font(.system(size: 12.5)).padding(.horizontal, 12).frame(height: 32).background(Capsule().fill(.white.opacity(0.1))).contentShape(Capsule())
+                            .font(.system(size: 12.5)).padding(.horizontal, 12).frame(height: 32).background(Pill().fill(.white.opacity(0.1))).contentShape(Pill())
                         }
                         .buttonStyle(.plain).disabled(!store.config.launcher.enabled)
                     }

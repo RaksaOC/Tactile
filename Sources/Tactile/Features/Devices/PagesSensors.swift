@@ -45,21 +45,21 @@ struct MotionPage: View {
                 VStack(spacing: 6) {
                     SpiritLevel(pitch: motion.pitch, roll: motion.roll).frame(width: 140, height: 140)
                     Text(String(format: "pitch %.1f°  ·  roll %.1f°", motion.pitch, motion.roll)).font(.system(size: 11, design: .rounded)).monospacedDigit()
-                        .foregroundStyle(.white.opacity(0.7))
+                        .foregroundStyle(.white.faint(0.7))
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Text("Seismograph").font(.system(size: 12, weight: .semibold))
                         Spacer()
                         Text(String(format: "%.1f mg vibration  ·  %.0f°/s", motion.vibration, motion.rotation))
-                            .font(.system(size: 11, design: .rounded)).monospacedDigit().foregroundStyle(.white.opacity(0.6))
+                            .font(.system(size: 11, design: .rounded)).monospacedDigit().foregroundStyle(.white.faint(0.6))
                     }
                     Sparkline(values: motion.seismo, range: 0...max(20, motion.seismo.max() ?? 0), color: .red)
                     HStack(spacing: 8) {
                         Label(motion.surface.label, systemImage: motion.surface.symbol)
                             .font(.system(size: 13, weight: .semibold))
                         Spacer()
-                        if key.active { Label("Sensor key held", systemImage: "hand.point.up.left.fill").foregroundStyle(.orange).font(.caption) }
+                        if key.active { Label("Sensor key held", systemImage: "hand.point.up.left.fill").foregroundStyle(Dawn.tangerine).font(.caption) }
                     }
                 }
             }
@@ -143,16 +143,16 @@ struct LightPage: View {
             HStack(spacing: 24) {
                 VStack(alignment: .leading, spacing: 8) {
                     BigValue(value: light.lux.map { String(format: $0 < 10 ? "%.1f" : "%.0f", $0) } ?? "—", unit: "lux", caption: caption)
-                    if light.covered { Label("Covered", systemImage: "hand.raised.fill").foregroundStyle(.orange).font(.caption) }
+                    if light.covered { Label("Covered", systemImage: "hand.raised.fill").foregroundStyle(Dawn.tangerine).font(.caption) }
                 }
                 .frame(width: 220, alignment: .leading)
-                Sparkline(values: light.history, color: .yellow)
+                Sparkline(values: light.history, color: Dawn.amber)
             }
         } content: {
             Section {
                 Toggle("Use the ambient light sensor", isOn: $store.config.light.enabled)
                 if !AmbientLightSensor.shared.available {
-                    Label("No ambient light sensor found", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                    Label("No ambient light sensor found", systemImage: "exclamationmark.triangle").foregroundStyle(Dawn.tangerine)
                 }
             } footer: {
                 Footnote("The sensor sits next to the camera. Readings are what macOS uses for auto-brightness.")
@@ -197,7 +197,7 @@ struct ForcePage: View {
             .frame(maxWidth: 560)
 
             ZStack {
-                RoundedRectangle(cornerRadius: 18, style: .continuous).fill(lab.mode == .signature ? Color.white : Color.black.opacity(0.9))
+                RoundedRectangle(cornerRadius: corner(18), style: .continuous).fill(lab.mode == .signature ? Color.white : Color.black.opacity(0.9))
                 Group {
                     switch lab.mode {
                     case .scale: scale
@@ -218,7 +218,7 @@ struct ForcePage: View {
                         Button("Start capture") { lab.startCapture() }.buttonStyle(.borderedProminent).controlSize(.large)
                     }
                     .padding(24)
-                    .background(Color(white: 0.13), in: RoundedRectangle(cornerRadius: 16))
+                    .background(Color(white: 0.13), in: RoundedRectangle(cornerRadius: corner(16)))
                     .shadow(color: .black.opacity(0.5), radius: 20)
                 }
             }
@@ -229,7 +229,7 @@ struct ForcePage: View {
                     Label("Capturing the trackpad — press Esc to stop", systemImage: "record.circle")
                         .font(.system(size: 12, weight: .semibold))
                         .padding(.horizontal, 12).padding(.vertical, 6)
-                        .background(Capsule().fill(Color.red.opacity(0.85)))
+                        .background(Pill().fill(Color.red.opacity(0.85)))
                         .foregroundStyle(.white)
                         .padding(10)
                 }
@@ -274,12 +274,12 @@ struct ForcePage: View {
                 .font(.system(size: 110, weight: .bold, design: .rounded)).monospacedDigit()
                 .contentTransition(.numericText())
                 .animation(.snappy, value: Int(lab.grams))
-            Text("grams").font(.title2.weight(.semibold)).foregroundStyle(.white.opacity(0.6))
+            Text("grams").font(.title2.weight(.semibold)).foregroundStyle(.white.faint(0.6))
             HStack(spacing: 14) {
                 Label(lab.stable ? "Stable" : "Settling…", systemImage: lab.stable ? "checkmark.seal.fill" : "waveform.path")
                     .foregroundStyle(lab.stable ? .green : .orange)
                 if lab.held != nil { Label("Held", systemImage: "pin.fill").foregroundStyle(.yellow) }
-                Text(String(format: "raw %.0f  ·  tare %.0f", lab.rawPressure, lab.tare)).foregroundStyle(.white.opacity(0.5)).monospacedDigit()
+                Text(String(format: "raw %.0f  ·  tare %.0f", lab.rawPressure, lab.tare)).foregroundStyle(.white.faint(0.5)).monospacedDigit()
             }
             .font(.system(size: 12, weight: .medium))
         }
@@ -294,7 +294,7 @@ struct ForcePage: View {
                         let i = row * 4 + col
                         let pad = ForceLab.drumPads[i]
                         let lit = lab.litPads[i]
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        RoundedRectangle(cornerRadius: corner(14), style: .continuous)
                             .fill(pad.color.opacity(lit.map { 0.35 + 0.65 * $0 } ?? 0.18))
                             .overlay(Text(pad.name).font(.system(size: 14, weight: .bold, design: .rounded)).foregroundStyle(.white))
                             .scaleEffect(lit == nil ? 1 : 0.96)
@@ -312,13 +312,13 @@ struct ForcePage: View {
                 HStack(spacing: 2) {
                     ForEach(0..<14, id: \.self) { w in
                         let note = 60 + (w / 7) * 12 + [0, 2, 4, 5, 7, 9, 11][w % 7]
-                        RoundedRectangle(cornerRadius: 6).fill(lab.litKeys.contains(note) ? Dawn.tangerine : Color.white)
+                        RoundedRectangle(cornerRadius: corner(6)).fill(lab.litKeys.contains(note) ? Dawn.tangerine : Color.white)
                     }
                 }
                 ForEach(0..<14, id: \.self) { w in
                     if [0, 1, 3, 4, 5].contains(w % 7), w < 13 {
                         let note = 60 + (w / 7) * 12 + [0, 2, 4, 5, 7, 9, 11][w % 7] + 1
-                        RoundedRectangle(cornerRadius: 5).fill(lab.litKeys.contains(note) ? Dawn.tangerine : Color.black)
+                        RoundedRectangle(cornerRadius: corner(5)).fill(lab.litKeys.contains(note) ? Dawn.tangerine : Color.black)
                             .frame(width: whiteW * 0.62, height: g.size.height * 0.55)
                             .offset(x: whiteW * (CGFloat(w) + 0.69))
                     }
@@ -357,18 +357,18 @@ struct SoundPage: View {
                     MeterBar(value: (mic.level + 70) / 70, color: mic.level > -20 ? .red : mic.level > -40 ? .yellow : .green)
                     HStack {
                         if let p = mic.pitch { Label(String(format: "Whistle %.0f Hz", p), systemImage: "music.note").foregroundStyle(Dawn.sky) }
-                        if !mic.lastEvent.isEmpty { Label(mic.lastEvent, systemImage: "hands.clap.fill").foregroundStyle(.orange) }
+                        if !mic.lastEvent.isEmpty { Label(mic.lastEvent, systemImage: "hands.clap.fill").foregroundStyle(Dawn.tangerine) }
                     }
                     .font(.caption)
                 }
                 .frame(width: 240, alignment: .leading)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Microphone (last 7 s)").font(.caption).foregroundStyle(.white.opacity(0.6))
+                    Text("Microphone (last 7 s)").font(.caption).foregroundStyle(.white.faint(0.6))
                     Sparkline(values: mic.history, range: -80...0, color: Dawn.tangerine)
-                    Text("Playing on this Mac").font(.caption).foregroundStyle(.white.opacity(0.6))
+                    Text("Playing on this Mac").font(.caption).foregroundStyle(.white.faint(0.6))
                     HStack(alignment: .bottom, spacing: 4) {
                         ForEach(0..<spectrum.bands.count, id: \.self) { i in
-                            Capsule().fill(LinearGradient(colors: [Dawn.tangerine, .orange], startPoint: .bottom, endPoint: .top))
+                            Pill().fill(LinearGradient(colors: [Dawn.tangerine, .orange], startPoint: .bottom, endPoint: .top))
                                 .frame(height: max(3, CGFloat(spectrum.bands[i]) * 40))
                         }
                     }
@@ -379,7 +379,7 @@ struct SoundPage: View {
         } content: {
             Section {
                 if mic.denied {
-                    Label("Microphone access is off for Tactile", systemImage: "mic.slash.fill").foregroundStyle(.orange)
+                    Label("Microphone access is off for Tactile", systemImage: "mic.slash.fill").foregroundStyle(Dawn.tangerine)
                 }
                 Toggle("Listen in the background for claps and whistles", isOn: $store.config.audio.micEnabled)
                 Toggle("Double clap", isOn: $store.config.audio.clapEnabled)
@@ -429,7 +429,7 @@ struct CameraPage: View {
                     }
                 }
                 .aspectRatio(4 / 3, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: corner(12), style: .continuous))
                 VStack(alignment: .leading, spacing: 12) {
                     status("person.fill.viewfinder", "Presence", vision.away ? "Away" : vision.present ? "You're here" : "Looking…", vision.present ? .green : .orange)
                     status("hand.raised.fill", "Gesture", vision.gesture.map { $0 == "palm" ? "Open palm" : "Peace sign" } ?? "None", vision.gesture == nil ? .white.opacity(0.5) : Dawn.sky)
@@ -468,7 +468,7 @@ struct CameraPage: View {
         GeometryReader { g in
             // Vision coordinates: origin bottom-left; the preview is mirrored.
             if let f = vision.face {
-                Rectangle().strokeBorder(vision.postureBad ? Color.orange : Color.green, lineWidth: 2)
+                Rectangle().strokeBorder(vision.postureBad ? Dawn.tangerine : Color.green, lineWidth: 2)
                     .frame(width: f.width * g.size.width, height: f.height * g.size.height)
                     .position(x: (1 - f.midX) * g.size.width, y: (1 - f.midY) * g.size.height)
             }
@@ -483,7 +483,7 @@ struct CameraPage: View {
         HStack(spacing: 10) {
             Image(systemName: icon).foregroundStyle(color).frame(width: 22)
             VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.caption).foregroundStyle(.white.opacity(0.6))
+                Text(title).font(.caption).foregroundStyle(.white.faint(0.6))
                 Text(value).font(.system(size: 14, weight: .semibold))
             }
         }
@@ -505,7 +505,7 @@ struct HapticsPage: View {
         PageForm(heroHeight: 120) {
             HStack(spacing: 28) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Rest a finger on the trackpad to feel these").font(.caption).foregroundStyle(.white.opacity(0.6))
+                    Text("Rest a finger on the trackpad to feel these").font(.caption).foregroundStyle(.white.faint(0.6))
                     HStack {
                         Button { morse.tellTime(audible: audible) } label: { Label("Feel the time", systemImage: "clock.badge") }
                             .buttonStyle(.borderedProminent).tint(Dawn.amber)
@@ -516,12 +516,13 @@ struct HapticsPage: View {
                 }
                 HStack(spacing: 6) {
                     ForEach(0..<metronome.beats, id: \.self) { i in
-                        Circle().fill(metronome.running && i == metronome.beat ? (i == 0 ? Color.orange : Color.white) : Color.white.opacity(0.15))
+                        Circle().fill(metronome.running && i == metronome.beat ? (i == 0 ? Dawn.tangerine : Color.white) : Color.white.opacity(0.15))
                             .frame(width: 16, height: 16)
                     }
                 }
             }
         } content: {
+            HapticSections(store: store)
             Section {
                 HStack {
                     TextField("Text", text: $text).textFieldStyle(.roundedBorder)

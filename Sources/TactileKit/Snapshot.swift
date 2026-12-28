@@ -15,6 +15,8 @@ public struct WidgetSnapshot: Codable {
     /// Links that do something carry this key, so that no web page can use them.
     public var key = ""
     public var look = WidgetLook.ink
+    /// The main colour of the look; missing in files from before there was a choice.
+    public var tint: String?
     public var total = 0.0, free = 0.0
     public var groups: [Group] = [], piles: [Pile] = [], biggest: [Group] = []
     public var cpu = 0.0, gpu = 0.0, memUsed = 0.0, memTotal = 1.0, cpuHistory: [Double] = [], gpuHistory: [Double] = []
@@ -37,7 +39,11 @@ public struct WidgetSnapshot: Codable {
         let home = getpwuid(getuid()).flatMap { String(validatingUTF8: $0.pointee.pw_dir) } ?? NSHomeDirectory()
         return URL(fileURLWithPath: home).appendingPathComponent("Library/Application Support/Tactile/Widgets/snapshot.json")
     }
-    public static func load() -> WidgetSnapshot? { (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(Self.self, from: $0) } }
+    public static func load() -> WidgetSnapshot? {
+        let s = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(Self.self, from: $0) }
+        LookBook.shared.apply(hex: s?.tint ?? "#FF5A1F")
+        return s
+    }
     public func save() throws {
         let dir = Self.file.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])

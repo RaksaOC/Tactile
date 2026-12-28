@@ -23,6 +23,79 @@ if CommandLine.arguments.contains("--probe") {
     exit(0)
 }
 
+// `Tactile --walltest DIR #FF5A1F`: every live wallpaper on one sheet, and how long each takes.
+if let i = CommandLine.arguments.firstIndex(of: "--walltest"), i + 2 < CommandLine.arguments.count {
+    StyleTest.sheet(URL(fileURLWithPath: CommandLine.arguments[i + 1]), CommandLine.arguments[i + 2]); exit(0)
+}
+
+// `Tactile --agents`: who is found on this Mac, without what they are doing.
+if CommandLine.arguments.contains("--agents") {
+    AgentWatch.shared.probe(6); exit(0)
+}
+
+// `Tactile --gootest DIR`: the symbiote's way to a panel, moment by moment, and what a full screen costs.
+if let i = CommandLine.arguments.firstIndex(of: "--gootest"), i + 1 < CommandLine.arguments.count {
+    StyleTest.goo(URL(fileURLWithPath: CommandLine.arguments[i + 1])); exit(0)
+}
+
+// `Tactile --updatetest DIR IDENTITY TEAM`: updating, with made-up apps in a scratch folder.
+if let i = CommandLine.arguments.firstIndex(of: "--updatetest"), i + 3 < CommandLine.arguments.count {
+    exit(UpdateTest.files(URL(fileURLWithPath: CommandLine.arguments[i + 1]), CommandLine.arguments[i + 2], CommandLine.arguments[i + 3]))
+}
+
+// `Tactile --alivetest DIR [--strip] [--wild] [--style mist]`: every other effect, moment by moment.
+if let i = CommandLine.arguments.firstIndex(of: "--alivetest"), i + 1 < CommandLine.arguments.count {
+    MainActor.assumeIsolated { AliveTest.sheets(URL(fileURLWithPath: CommandLine.arguments[i + 1]), strip: CommandLine.arguments.contains("--strip")) }; exit(0)
+}
+
+// `Tactile --goolive [style] [picture.png]`: real panels, almost see-through, there and back.
+if let i = CommandLine.arguments.firstIndex(of: "--goolive"), let s = NSScreen.main {
+    _ = NSApplication.shared; NSApp.setActivationPolicy(.accessory)
+    let y = Alive.shared, style = CommandLine.arguments.dropFirst(i + 1).first.flatMap(AliveStyle.init(rawValue:)) ?? .symbiote
+    ConfigStore.shared.config.alive = AliveConfig(enabled: true, style: style); y.full = 0.02
+    func wait(_ t: Double) { RunLoop.main.run(until: Date().addingTimeInterval(t)) }
+    var good = true; let breathes = style == .symbiote || style == .thread
+    for (name, at) in [("middle", s.frame.midY), ("bottom", s.visibleFrame.minY + 20)] {
+        let p = makeOverlayPanel(frame: NSRect(x: s.frame.midX - 200, y: at, width: 400, height: 160), level: .popUpMenu)
+        p.contentView = NSHostingView(rootView: Text("Hello").font(.giant(30)).frame(width: 300, height: 100).panelGlass(24).frame(width: 400, height: 160)); p.alphaValue = 0.02
+        p.orderFrontRegardless(); let t0 = CACurrentMediaTime(), ok = y.open(p), cost = CACurrentMediaTime() - t0; wait(2.4)
+        if name == "middle", let f = CommandLine.arguments.dropFirst(i + 2).first, let c = Alive.picture(p, card: CGRect(x: 50, y: 30, width: 300, height: 100), frame: CGRect(x: 0, y: 0, width: 400, height: 160), radius: 24, hold: false) { try? NSBitmapImageRep(cgImage: c).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: f)) }
+        let n = y.frames(p), shown = p.alphaValue > 0.01, clear = breathes || !y.covers(p); wait(1); let idle = y.frames(p) - n
+        var after = false; y.close(p) { after = true }; let off = !p.isUp; wait(0.5); let away = !p.isVisible && after
+        p.orderFrontRegardless(); y.open(p); wait(0.3); y.close(p); wait(0.1); p.orderFrontRegardless(); y.open(p); wait(1.9); let back = p.isUp && p.alphaValue > 0.01 // sent off and called back halfway
+        y.close(p); wait(1.5)
+        print(style.rawValue, name, "opened", ok, String(format: "in %.0f ms", cost * 1000), "· frames", n, "· panel shown", shown, "· nothing over it", clear, "· frames a second at rest", idle, "· off at once", off, "· then away", away, "· called back", back, "· nothing left", y.count == 0 && !p.isVisible)
+        good = good && ok && n > 15 && shown && clear && (breathes ? idle < 70 : idle == 0) && off && away && back && y.count == 0 && !p.isVisible
+    }
+    exit(good ? 0 : 1)
+}
+
+// `Tactile --ringtest DIR`: the ring light's shapes and colours on one sheet.
+if let i = CommandLine.arguments.firstIndex(of: "--ringtest"), i + 1 < CommandLine.arguments.count {
+    StyleTest.rings(URL(fileURLWithPath: CommandLine.arguments[i + 1])); exit(0)
+}
+
+// `Tactile --ringlive`: the light in its real window, almost see-through, for a second and a half.
+if CommandLine.arguments.contains("--ringlive"), let screen = NSScreen.main {
+    _ = NSApplication.shared; NSApp.setActivationPolicy(.accessory)
+    let w = RingLight.window(screen), v = RingView(frame: NSRect(origin: .zero, size: screen.frame.size)); w.contentView = v; w.alphaValue = 0.02; w.orderFrontRegardless()
+    RunLoop.main.run(until: Date().addingTimeInterval(0.7)); let still = v.frames
+    var c = RingConfig(); c.motion = .breathe; v.config = c; RunLoop.main.run(until: Date().addingTimeInterval(0.8))
+    print("still light drew \(still) times · moving light \(v.frames - still) · clicks pass \(w.ignoresMouseEvents) · visible \(w.occlusionState.contains(.visible)) · camera in use \(RingLight.cameraBusy()) · extra brightness ×\(screen.maximumPotentialExtendedDynamicRangeColorComponentValue)")
+    exit((1...4).contains(still) && v.frames - still > 10 ? 0 : 1)
+}
+
+// `Tactile --walllive`: a real wallpaper window for two seconds; it must draw, sit under the icons and let clicks through.
+if CommandLine.arguments.contains("--walllive"), let screen = NSScreen.main {
+    _ = NSApplication.shared; NSApp.setActivationPolicy(.accessory)
+    let w = WallpaperController.window(screen), v = WallView(frame: w.contentLayoutRect); v.scene = .silk; w.contentView = v; w.orderFront(nil)
+    RunLoop.main.run(until: Date().addingTimeInterval(2.2))
+    let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+    let mine = list.first { ($0[kCGWindowNumber as String] as? Int) == w.windowNumber }
+    print("frames \(v.frames) in 2 s · on screen \(mine != nil) · level \(mine?[kCGWindowLayer as String] ?? "-") · clicks pass \(w.ignoresMouseEvents) · visible \(w.occlusionState.contains(.visible)) · drawn at \(Int(v.drawableSize.width))×\(Int(v.drawableSize.height))")
+    exit(v.frames > 20 && mine != nil ? 0 : 1)
+}
+
 // `Tactile --storagetest DIR`: check the scanner and the rules for moving files on made-up files in DIR.
 if let i = CommandLine.arguments.firstIndex(of: "--storagetest"), i + 1 < CommandLine.arguments.count {
     exit(StorageTest.run(CommandLine.arguments[i + 1]))
@@ -169,7 +242,7 @@ if let i = CommandLine.arguments.firstIndex(of: "--render-all"), i + 1 < Command
         m.activity = nil
         m.state = .open
         save(NotchRootView(model: m, controller: c), "notch-open.png", CGSize(width: 820, height: 260))
-        m.tab = .tools
+        m.tab = "tools"
         save(NotchRootView(model: m, controller: c), "notch-tools.png", CGSize(width: 820, height: 260))
         save(PortsView(monitor: PortMonitor.shared), "ports.png", CGSize(width: 1200, height: 720))
         HingeController.shared.model.angle = 104
@@ -350,8 +423,8 @@ if let i = CommandLine.arguments.firstIndex(of: "--utilitytest"), i + 1 < Comman
     s.retainProcesses(); usleep(600_000); s.retainProcesses(); s.releaseProcesses(); s.releaseProcesses()
     print("top cpu:", s.topCPU.prefix(3).map { "\($0.name) \(String(format: "%.1f%%", $0.cpu * 100))" }.joined(separator: ", "))
     print("top mem:", s.topMemory.prefix(3).map { "\($0.name) \(StatsSampler.bytes($0.memory))" }.joined(separator: ", "))
-    for (name, img) in [("cpu", MenuBarController.render(label: "CPU", value: "12%", history: s.cpuHistory, twoLineValue: false)),
-                        ("net", MenuBarController.render(label: "↑ 12K", value: "↓ 1.2M", history: nil, twoLineValue: true))] {
+    for (name, img) in [("cpu", StatFace.image([StatFace(label: "CPU", value: "12%", symbol: "cpu", share: 0.5, history: s.cpuHistory, twoLines: false)], MenuBarConfig())),
+                        ("net", StatFace.image([StatFace(label: "↑ 12K", value: "↓ 1.2M", symbol: "cpu", share: 0.5, history: nil, twoLines: true)], MenuBarConfig()))] {
         let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(img.size.width * 4), pixelsHigh: 88, bitsPerSample: 8, samplesPerPixel: 4,
                                    hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
         NSGraphicsContext.saveGraphicsState()

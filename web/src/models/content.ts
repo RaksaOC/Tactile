@@ -5,7 +5,7 @@ export type SoundName =
   | 'key' | 'up' | 'space' | 'cog' | 'tick' | 'hover' | 'pop' | 'snap' | 'whoosh' | 'sink' | 'word' | 'plug' | 'pods'
   | 'lid' | 'on' | 'smack' | 'shutter' | 'paper' | 'riffle' | 'note';
 
-/** One of the 29 tools: the word it shows, a short line, the tile's colour, the drawing. */
+/** One of the 35 tools: the word it shows, a short line, the tile's colour, the drawing. */
 export type Tool = [name: string, line: string, color: string, path: string];
 
 export type Rect = [x: number, y: number, w: number, h: number];

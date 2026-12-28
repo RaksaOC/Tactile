@@ -77,10 +77,10 @@ struct PadView: View {
         GeometryReader { proxy in
             let size = proxy.size
             ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: size.height * 0.07, style: .continuous)
+                RoundedRectangle(cornerRadius: corner(size.height * 0.07), style: .continuous)
                     .fill(Color.white.opacity(plate ? 0.06 : 0))
                     .overlay(
-                        RoundedRectangle(cornerRadius: size.height * 0.07, style: .continuous)
+                        RoundedRectangle(cornerRadius: corner(size.height * 0.07), style: .continuous)
                             .strokeBorder(Color.white.opacity(plate ? 0.18 : 0), lineWidth: 1)
                     )
 
@@ -129,7 +129,7 @@ struct PadView: View {
                     .font(.system(size: 17, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 16).padding(.vertical, 9)
-                    .background(Capsule().fill(Color.black.opacity(0.55)))
+                    .background(Pill().fill(Color.black.opacity(0.55)))
                     .position(x: size.width / 2, y: size.height / 2)
                     .transition(.opacity)
                 }
@@ -158,11 +158,11 @@ private struct CellView: View {
     var hovered = false
 
     var body: some View {
-        RoundedRectangle(cornerRadius: 12, style: .continuous)
+        RoundedRectangle(cornerRadius: corner(12), style: .continuous)
             .fill(highlighted ? Dawn.tangerine.opacity(0.55)
                   : hovered ? Color.white.opacity(0.2)
                   : Color.white.opacity(action.kind == .none ? 0.03 : 0.08))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .overlay(RoundedRectangle(cornerRadius: corner(12), style: .continuous)
                 .strokeBorder(Color.white.opacity(hovered ? 0.5 : 0), lineWidth: 1.5))
             .overlay {
                 if action.kind != .none {
@@ -175,7 +175,7 @@ private struct CellView: View {
                             .minimumScaleFactor(0.7)
                             .padding(.horizontal, 4)
                     }
-                    .foregroundStyle(.white.opacity(0.92))
+                    .foregroundStyle(.white.faint(0.92))
                 }
             }
             .scaleEffect(highlighted ? 0.94 : 1)
@@ -209,12 +209,12 @@ private struct EdgeView: View {
         GeometryReader { proxy in
             let s = proxy.size
             ZStack {
-                Capsule().fill(Color.white.opacity(active ? 0.16 : 0.07))
+                Pill().fill(Color.white.opacity(active ? 0.16 : 0.07))
                 if function.isContinuous, let v = value {
                     if edge.isVertical {
-                        VStack { Spacer(minLength: 0); Capsule().fill(Dawn.tangerine.opacity(0.85)).frame(height: max(s.height * v, s.width)) }
+                        VStack { Spacer(minLength: 0); Pill().fill(Dawn.tangerine.opacity(0.85)).frame(height: max(s.height * v, s.width)) }
                     } else {
-                        HStack { Capsule().fill(Dawn.tangerine.opacity(0.85)).frame(width: max(s.width * v, s.height)); Spacer(minLength: 0) }
+                        HStack { Pill().fill(Dawn.tangerine.opacity(0.85)).frame(width: max(s.width * v, s.height)); Spacer(minLength: 0) }
                     }
                 }
                 Group {
@@ -224,10 +224,10 @@ private struct EdgeView: View {
                         HStack(spacing: 8) { markers(up: false); icon; markers(up: true) }
                     }
                 }
-                .foregroundStyle(.white.opacity(0.9))
+                .foregroundStyle(.white.faint(0.9))
             }
-            .clipShape(Capsule())
-            .overlay(Capsule().strokeBorder(Color.white.opacity(active ? 0.45 : 0.12), lineWidth: 1))
+            .clipShape(Pill())
+            .overlay(Pill().strokeBorder(Color.white.opacity(active ? 0.45 : 0.12), lineWidth: 1))
             .animation(.easeOut(duration: 0.08), value: value)
             .animation(.easeOut(duration: 0.15), value: active)
         }
@@ -333,6 +333,12 @@ final class HUDController {
         hideWork?.cancel()
         savedMouse = NSEvent.mouseLocation
         let frame = targetFrame()
+        if Alive.shared.on {
+            guard !panel.isUp || frame != panel.frame else { return }
+            let fresh = !panel.isUp
+            panel.setFrame(frame, display: true); panel.orderFrontRegardless()
+            if !fresh || Alive.shared.open(panel) { return }
+        }
         if !panel.isVisible || panel.alphaValue < 0.05 {
             let slide: CGFloat = model.config.hudPosition == .bottom ? 24 : 0
             panel.setFrame(frame.offsetBy(dx: 0, dy: -slide), display: true)
@@ -351,6 +357,7 @@ final class HUDController {
         hideWork?.cancel()
         let w = DispatchWorkItem { [weak self] in
             guard let self else { return }
+            if Alive.shared.on { if self.panel.isUp { self.panel.leave() }; return }
             NSAnimationContext.runAnimationGroup({ ctx in
                 ctx.duration = 0.15
                 self.panel.animator().alphaValue = 0

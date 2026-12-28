@@ -7,19 +7,6 @@ import UniformTypeIdentifiers
 
 enum NotchState { case closed, open }
 
-enum NotchTab: String, CaseIterable, Identifiable {
-    case home, shelf, mirror, tools
-    var id: String { rawValue }
-    var symbol: String {
-        switch self {
-        case .home: return "house.fill"
-        case .shelf: return "tray.full.fill"
-        case .mirror: return "camera.fill"
-        case .tools: return "square.grid.2x2.fill"
-        }
-    }
-}
-
 enum Activity: Equatable {
     case hud(EdgeFunction, Double, Bool)
     case charging(Int, Bool)
@@ -27,10 +14,11 @@ enum Activity: Equatable {
     case toast(String, String)
     case port(String, String, String, Bool)
     case device(String, String, [DeviceBattery], Bool)
+    case agent(AgentRun, AgentState)
 
     var isTall: Bool {
         switch self {
-        case .slap, .toast, .port, .device: return true
+        case .slap, .toast, .port, .device, .agent: return true
         default: return false
         }
     }
@@ -39,7 +27,31 @@ enum Activity: Equatable {
 final class NotchModel: ObservableObject {
     @Published var state: NotchState = .closed
     @Published var hovering = false
-    @Published var tab: NotchTab = .home
+    /// The id of the tab on show.
+    @Published var tab = ConfigStore.pretend ? "home" : UserDefaults.standard.string(forKey: "notchTab") ?? "home"
+    /// The tab to go back to after a dragged file opened the shelf.
+    private var kept: String?
+    /// Which way the last change went, for the slide.
+    @Published private(set) var forward = true
+    private var config: NotchConfig { ConfigStore.shared.config.notch }
+    var page: NotchPageSpec { let l = config.pages; return l.first { $0.id == tab } ?? l[0] }
+
+    func go(to id: String) {
+        let l = config.pages
+        guard id != page.id, let a = l.firstIndex(where: { $0.id == page.id }), let b = l.firstIndex(where: { $0.id == id }) else { return }
+        forward = b > a; kept = nil
+        CameraMirror.shared.wanted = true // choosing the tab is asking for the camera; hovering is not
+        if !ConfigStore.pretend { UserDefaults.standard.set(id, forKey: "notchTab") }
+        // the tab that leaves must know the way before it goes
+        DispatchQueue.main.async { withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) { self.tab = id } }
+    }
+    /// Shows a tab for this one time.
+    func borrow(_ id: String) { if id != page.id { kept = page.id; tab = id } }
+    /// Closes on the tab you chose, so it is there next time.
+    func leave() {
+        state = .closed; CameraMirror.shared.wanted = false
+        if let k = kept { kept = nil; tab = k }
+    }
     @Published var activity: Activity?
     @Published var notchSize = CGSize(width: 190, height: 32)
     @Published var hasRealNotch = true
@@ -59,29 +71,33 @@ final class NotchModel: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: w)
     }
 
+    static let agentWing: CGFloat = 78
+    var agentsVisible: Bool { ConfigStore.shared.config.agents.closed && !AgentWatch.shared.busy.isEmpty && TheftAlarm.shared.state == .disarmed }
+
     var musicVisible: Bool {
         let np = NowPlaying.shared
         return ConfigStore.shared.config.notch.musicActivity && np.hasTrack && np.isPlaying
     }
 
-    static let openSize = CGSize(width: 600, height: 214)
-
     /// Size of the black body (excluding the flared top corners).
     var visualSize: CGSize {
         let n = notchSize
-        if state == .open { return CGSize(width: max(Self.openSize.width, n.width + 380), height: Self.openSize.height) }
+        if state == .open { return config.openSize(notch: n) }
         var s = n
         if let a = activity {
             switch a {
             case .hud: s = CGSize(width: n.width + 2 * 84, height: n.height)
             case .charging: s = CGSize(width: n.width + 2 * 74, height: n.height)
-            case .slap, .toast, .port, .device: s = CGSize(width: max(n.width + 2 * 90, 340), height: n.height + 38)
+            case .slap, .toast, .port, .device, .agent: s = CGSize(width: max(n.width + 2 * 90, 340), height: n.height + 38)
             }
+        } else if agentsVisible {
+            s = CGSize(width: n.width + 2 * Self.agentWing, height: n.height)
         } else if musicVisible {
             s = CGSize(width: n.width + 2 * (n.height + 14), height: n.height)
         } else if FocusTimer.shared.running || Metronome.shared.running || TheftAlarm.shared.state != .disarmed {
             s = CGSize(width: n.width + 2 * 64, height: n.height)
         }
+        s.width = max(s.width, n.width + 2 * config.wing)
         if hovering { s.width += 20; s.height += 5 }
         return s
     }
@@ -100,7 +116,9 @@ final class NotchController {
     private var dragCount = NSPasteboard(name: .drag).changeCount
     private var cancellables = Set<AnyCancellable>()
     private var lastExternal: Bool?
-    private static let windowSize = CGSize(width: 820, height: 300)
+    private var swipe = NotchSwipe()
+    private var scrolls: Any?
+    private static let windowSize = CGSize(width: NotchConfig.openWidths.upperBound + 60, height: NotchConfig.openHeights.upperBound + 50) // room for the widest, and its shadow
 
     private var config: NotchConfig { ConfigStore.shared.config.notch }
 
@@ -111,6 +129,26 @@ final class NotchController {
         }
         tracker = Timer(timeInterval: 1.0 / 20, repeats: true) { [weak self] _ in self?.trackMouse() }
         RunLoop.main.add(tracker!, forMode: .common)
+
+        // Mission Control has the top of the screen to itself: no hover, no opening.
+        MissionControl.shared.onChange = { [weak self] open in
+            guard open, let self else { return }
+            self.openWork?.cancel(); self.closeWork?.cancel()
+            self.model.hovering = false; self.panel?.ignoresMouseEvents = true
+            self.close()
+        }
+        MissionControl.shared.start()
+
+        ConfigStore.shared.$config.map(\.agents.enabled).removeDuplicates().dropFirst().receive(on: RunLoop.main).sink { AgentWatch.shared.set($0) }.store(in: &cancellables)
+        AgentWatch.shared.onNews = { [weak self] run, state in
+            let c = ConfigStore.shared.config.agents
+            guard let self, c.notices else { return }
+            // no need to tell what you are looking at
+            if let h = run.host, NSWorkspace.shared.frontmostApplication?.processIdentifier == h, AgentWatch.shared.runs.filter({ $0.host == h }).count == 1 { return }
+            if c.haptic { Haptics.play(.notchOpen) }
+            if self.config.enabled, self.model.state == .closed { self.model.show(.agent(run, state), for: state == .waiting ? 6 : 4) }
+        }
+        scrolls = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] e in self?.swiped(e) == true ? nil : e }
 
         ActivityBus.shared.handlers.append { [weak self] e in self?.handle(e) }
         HUDFeed.shared.onChange = { [weak self] kind, value, muted in
@@ -177,7 +215,7 @@ final class NotchController {
     }
 
     private func trackMouse() {
-        guard let rect = hitRect() else { return }
+        guard !MissionControl.shared.open, let rect = hitRect() else { return }
         let mouse = NSEvent.mouseLocation
         let inside = rect.contains(mouse)
         if panel?.ignoresMouseEvents == inside { panel?.ignoresMouseEvents = !inside }
@@ -186,8 +224,8 @@ final class NotchController {
         let pb = NSPasteboard(name: .drag)
         let dragging = NSEvent.pressedMouseButtons & 1 != 0 && pb.changeCount != dragCount
         if !dragging, NSEvent.pressedMouseButtons & 1 == 0 { dragCount = pb.changeCount }
-        if dragging, inside, config.shelf, model.state == .closed {
-            model.tab = .shelf
+        if dragging, inside, model.state == .closed, let shelf = config.page(with: .shelf) {
+            model.borrow(shelf.id)
             open()
         }
 
@@ -199,7 +237,7 @@ final class NotchController {
         if inside {
             closeWork?.cancel()
             guard model.state == .closed else { return }
-            if config.haptics { Haptics.tick() }
+            if config.haptics { Haptics.play(.notchHover) }
             if config.openOnHover {
                 openWork?.cancel()
                 let w = DispatchWorkItem { [weak self] in self?.open() }
@@ -218,14 +256,38 @@ final class NotchController {
     func open() {
         guard model.state != .open else { return }
         model.state = .open
-        if config.haptics { Haptics.click() }
-        if config.calendar { CalendarService.shared.refresh() }
+        if config.haptics { Haptics.play(.notchOpen) }
+        if config.page(with: .calendar) != nil { CalendarService.shared.refresh() }
     }
 
     func close() {
         guard model.state != .closed else { return }
-        model.state = .closed
-        if model.tab == .mirror { model.tab = .home }
+        model.leave()
+    }
+
+    /// Shows a width while it is being set.
+    func peek(open: Bool) {
+        guard config.enabled else { return }
+        openWork?.cancel(); closeWork?.cancel()
+        if open { model.state = .open } else { close(); return }
+        let w = DispatchWorkItem { [weak self] in if self?.model.hovering == false { self?.close() } }
+        closeWork = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6, execute: w)
+    }
+
+    /// Two fingers sideways over the open notch. True when the notch used it.
+    private func swiped(_ e: NSEvent) -> Bool {
+        guard config.swipe, model.state == .open, let p = panel, e.window === p else { return false }
+        // a long shelf scrolls by itself; the row of tabs always turns the page
+        let top = e.locationInWindow.y > p.frame.height - model.notchSize.height
+        if !top, model.page.blocks.contains(.shelf), CGFloat(ShelfModel.shared.items.count) * 100 > model.visualSize.width / CGFloat(model.page.blocks.count) - 130 { return false }
+        let phase: NotchSwipe.Phase = !e.momentumPhase.isEmpty ? .coasting : e.phase.contains(.began) || e.phase.contains(.mayBegin) ? .began : e.phase.contains(.ended) || e.phase.contains(.cancelled) ? .ended : e.phase.isEmpty ? .wheel : .moved
+        let way = e.isDirectionInvertedFromDevice ? 1.0 : -1.0 // what the fingers did, whatever the scroll setting
+        if let step = swipe.move(e.scrollingDeltaX * way, e.scrollingDeltaY * way, phase, now: CACurrentMediaTime()), let next = config.neighbour(of: model.page.id, step) {
+            model.go(to: next)
+            if config.haptics { Haptics.play(.detent) }
+        }
+        return phase != .ended && phase != .coasting && swipe.sideways && abs(e.scrollingDeltaX) > abs(e.scrollingDeltaY)
     }
 
     func toggle() {
@@ -309,6 +371,8 @@ struct NotchRootView: View {
     @ObservedObject private var metronome = Metronome.shared
     @ObservedObject private var alarm = TheftAlarm.shared
     @ObservedObject private var disks = DiskMonitor.shared
+    @ObservedObject private var store = ConfigStore.shared
+    @ObservedObject private var agents = AgentWatch.shared
     @Namespace private var ns
 
     var body: some View {
@@ -333,7 +397,7 @@ struct NotchRootView: View {
             .frame(width: size.width + 2 * tr, height: size.height)
             .overlay(alignment: .bottomTrailing) {
                 if !open, ConfigStore.shared.config.disks.notchLED, disks.reading || disks.writing {
-                    Circle().fill(disks.writing ? Color.orange : Color.green)
+                    Circle().fill(disks.writing ? Dawn.tangerine : Color.green)
                         .frame(width: 5, height: 5)
                         .shadow(color: disks.writing ? .orange : .green, radius: 3)
                         .padding(.trailing, tr + br * 0.6)
@@ -350,7 +414,7 @@ struct NotchRootView: View {
                         if let url { DispatchQueue.main.async { ShelfModel.shared.add([url]) } }
                     }
                 }
-                model.tab = .shelf
+                if let p = ConfigStore.shared.config.notch.page(with: .shelf) { model.go(to: p.id) }
                 return true
             }
             Spacer(minLength: 0)
@@ -358,8 +422,10 @@ struct NotchRootView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .animation(open ? .spring(response: 0.42, dampingFraction: 0.76) : .spring(response: 0.38, dampingFraction: 0.92), value: model.state)
         .animation(.spring(response: 0.32, dampingFraction: 0.62), value: model.hovering)
+        .animation(.spring(response: 0.3, dampingFraction: 0.85), value: store.config.notch)
         .animation(.spring(response: 0.4, dampingFraction: 0.74), value: model.activity)
         .animation(.spring(response: 0.45, dampingFraction: 0.8), value: player.isPlaying)
+        .animation(.spring(response: 0.45, dampingFraction: 0.8), value: agents.busy.map(\.id))
         .animation(.spring(response: 0.45, dampingFraction: 0.8), value: timer.running)
         .animation(.spring(response: 0.45, dampingFraction: 0.8), value: metronome.running)
         .animation(.spring(response: 0.45, dampingFraction: 0.8), value: alarm.state)
@@ -378,6 +444,9 @@ struct NotchRootView: View {
             ActivityView(activity: a, notch: model.notchSize)
                 .transition(.blurReplace)
                 .id(activityID(a))
+        } else if model.agentsVisible {
+            AgentWings(notch: model.notchSize, wing: NotchModel.agentWing, art: model.musicVisible ? AnyView(Artwork(image: player.artwork, size: model.notchSize.height - 10, radius: 6)) : nil)
+                .transition(.blurReplace)
         } else if model.musicVisible {
             MusicWings(notch: model.notchSize, ns: ns)
                 .transition(.blurReplace)
@@ -397,7 +466,7 @@ struct NotchRootView: View {
             } right: {
                 HStack(spacing: 3) {
                     ForEach(0..<min(metronome.beats, 6), id: \.self) { i in
-                        Circle().fill(i == metronome.beat ? (i == 0 ? Color.orange : Color.white) : Color.white.opacity(0.2))
+                        Circle().fill(i == metronome.beat ? (i == 0 ? Dawn.tangerine : Color.white) : Color.white.opacity(0.2))
                             .frame(width: 5, height: 5)
                     }
                 }
@@ -405,12 +474,16 @@ struct NotchRootView: View {
             .transition(.blurReplace)
         } else if timer.running {
             Wings(notch: model.notchSize, wing: 64) {
-                Image(systemName: "timer").font(.system(size: 13, weight: .bold)).foregroundStyle(.orange)
+                Image(systemName: "timer").font(.system(size: 13, weight: .bold)).foregroundStyle(Dawn.tangerine)
             } right: {
                 Text(FocusTimer.format(timer.remaining)).font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit()
                     .contentTransition(.numericText(countsDown: true))
             }
             .transition(.blurReplace)
+        } else if store.config.notch.left != .none || store.config.notch.right != .none {
+            let w = store.config.notch.wing
+            Wings(notch: model.notchSize, wing: w) { GlanceView(glance: store.config.notch.left).padding(.horizontal, 4) } right: { GlanceView(glance: store.config.notch.right).padding(.horizontal, 4) }
+                .transition(.blurReplace)
         }
     }
 
@@ -431,6 +504,7 @@ struct NotchRootView: View {
         case .toast(let s, let t): return "toast-\(s)-\(t)"
         case .port(_, let t, _, _): return "port-\(t)"
         case .device(_, let n, _, let c): return "device-\(n)-\(c)"
+        case .agent(let r, let s): return "agent-\(r.id)-\(s.rawValue)"
         }
     }
 }
@@ -485,8 +559,8 @@ private struct ActivityView: View {
                 HStack(spacing: 6) {
                     GeometryReader { g in
                         ZStack(alignment: .leading) {
-                            Capsule().fill(Color.white.opacity(0.18))
-                            Capsule().fill(Color.white).frame(width: max(4, g.size.width * value))
+                            Pill().fill(Color.white.opacity(0.18))
+                            Pill().fill(Color.white).frame(width: max(4, g.size.width * value))
                         }
                     }
                     .frame(height: 5)
@@ -516,6 +590,8 @@ private struct ActivityView: View {
             tall(icon: symbol, tint: Dawn.tangerine, title: text, detail: nil, meter: nil)
         case let .port(symbol, title, detail, connected):
             tall(icon: symbol, tint: connected ? .green : .gray, title: title, detail: detail, meter: nil)
+        case let .agent(run, state):
+            VStack(spacing: 0) { Color.clear.frame(height: notch.height); AgentNotice(run: run, state: state).frame(maxHeight: .infinity) }
         case let .device(symbol, name, batteries, connected):
             VStack(spacing: 0) {
                 Wings(notch: notch, wing: 60) {
@@ -528,7 +604,7 @@ private struct ActivityView: View {
                     Text(connected ? name : "\(name) disconnected").font(.system(size: 13, weight: .semibold, design: .rounded)).lineLimit(1)
                     ForEach(batteries, id: \.self) { b in
                         HStack(spacing: 3) {
-                            Text(b.label == "Battery" ? "" : String(b.label.prefix(1))).foregroundStyle(.white.opacity(0.55))
+                            Text(b.label == "Battery" ? "" : String(b.label.prefix(1))).foregroundStyle(.white.faint(0.55))
                             BatteryGlyph(level: Double(b.percent) / 100, charging: false)
                             Text("\(b.percent)%").monospacedDigit()
                         }
@@ -548,7 +624,7 @@ private struct ActivityView: View {
                     .symbolEffect(.bounce, value: title)
             } right: {
                 if let m = meter {
-                    Capsule().fill(LinearGradient(colors: [.yellow, .orange, .red], startPoint: .leading, endPoint: .trailing))
+                    Pill().fill(LinearGradient(colors: [.yellow, .orange, .red], startPoint: .leading, endPoint: .trailing))
                         .frame(width: 10 + 34 * m, height: 5)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
@@ -558,7 +634,7 @@ private struct ActivityView: View {
             HStack(spacing: 6) {
                 Text(title).font(.system(size: 13, weight: .semibold, design: .rounded)).lineLimit(1)
                 if let d = detail {
-                    Text(d).font(.system(size: 12, design: .rounded)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
+                    Text(d).font(.system(size: 12, design: .rounded)).foregroundStyle(.white.faint(0.6)).lineLimit(1)
                 }
             }
             .frame(height: 34)
@@ -582,14 +658,14 @@ struct BatteryGlyph: View {
     var body: some View {
         HStack(spacing: 1) {
             ZStack(alignment: .leading) {
-                RoundedRectangle(cornerRadius: 3).strokeBorder(Color.primary.opacity(0.5), lineWidth: 1)
-                RoundedRectangle(cornerRadius: 1.5)
+                RoundedRectangle(cornerRadius: corner(3)).strokeBorder(Color.primary.opacity(0.5), lineWidth: 1)
+                RoundedRectangle(cornerRadius: corner(1.5))
                     .fill(charging ? Color.green : level < 0.2 ? Color.red : Color.primary)
                     .frame(width: max(2, 18 * level))
                     .padding(2)
             }
             .frame(width: 24, height: 12)
-            RoundedRectangle(cornerRadius: 1).fill(Color.primary.opacity(0.5)).frame(width: 2, height: 4)
+            RoundedRectangle(cornerRadius: corner(1)).fill(Color.primary.opacity(0.5)).frame(width: 2, height: 4)
         }
     }
 }
@@ -611,7 +687,7 @@ struct Artwork: View {
             }
         }
         .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: corner(radius), style: .continuous))
     }
 }
 
@@ -628,7 +704,7 @@ struct Visualizer: View {
                 ForEach(0..<bars, id: \.self) { i in
                     let idx = min(spectrum.bands.count - 1, i * spectrum.bands.count / max(bars, 1) + 1)
                     let v = playing ? CGFloat(max(0.12, spectrum.bands[max(idx, 0)])) : 0.15
-                    Capsule()
+                    Pill()
                         .fill(LinearGradient(colors: [Dawn.tangerine, .orange], startPoint: .bottom, endPoint: .top))
                         .frame(width: 3, height: max(3, maxHeight * v))
                 }
@@ -647,7 +723,7 @@ struct Visualizer: View {
                 ForEach(0..<bars, id: \.self) { i in
                     let phase = Double(i) * 1.7
                     let v = playing ? (0.25 + 0.75 * abs(sin(t * (3.1 + Double(i) * 0.9) + phase) * cos(t * 1.3 + phase * 0.5))) : 0.15
-                    Capsule()
+                    Pill()
                         .fill(LinearGradient(colors: [Dawn.tangerine, .orange], startPoint: .bottom, endPoint: .top))
                         .frame(width: 3, height: max(3, maxHeight * v))
                 }
@@ -662,63 +738,58 @@ struct Visualizer: View {
 private struct OpenNotchView: View {
     @ObservedObject var model: NotchModel
     let ns: Namespace.ID
+    @ObservedObject private var store = ConfigStore.shared
     @ObservedObject private var ports = PortMonitor.shared
 
-    private var tabs: [NotchTab] {
-        let c = ConfigStore.shared.config.notch
-        return NotchTab.allCases.filter { ($0 != .shelf || c.shelf) && ($0 != .mirror || c.mirror) }
+    private func status(extras: Bool) -> some View {
+        HStack(spacing: 8) {
+            if extras {
+                if store.config.network.speedInNotch { NetSpeedLabel() }
+                else if let a = HingeController.shared.currentAngle {
+                    Label("\(Int(a))°", systemImage: "laptopcomputer").font(.system(size: 11, weight: .medium, design: .rounded))
+                        .foregroundStyle(.white.faint(0.6)).labelStyle(.titleAndIcon)
+                }
+            }
+            Text("\(ports.battery.percent)%").font(.system(size: 11, weight: .semibold, design: .rounded)).monospacedDigit()
+            BatteryGlyph(level: Double(ports.battery.percent) / 100, charging: ports.battery.external)
+        }
+        .fixedSize()
     }
 
     var body: some View {
         VStack(spacing: 10) {
             // Header row sits beside the physical notch.
-            Wings(notch: model.notchSize, wing: 200) {
+            Wings(notch: model.notchSize, wing: max((model.visualSize.width - model.notchSize.width) / 2, 100)) {
                 HStack(spacing: 4) {
-                    ForEach(tabs) { t in
-                        Button { withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { model.tab = t } } label: {
+                    ForEach(store.config.notch.pages) { t in
+                        Button { model.go(to: t.id) } label: {
                             Image(systemName: t.symbol)
                                 .font(.system(size: 12, weight: .semibold))
-                                .frame(width: 30, height: 22)
+                                .frame(width: store.config.notch.pages.count > 4 ? 25 : 30, height: 22)
                                 .background {
-                                    if model.tab == t {
-                                        Capsule().fill(Color.white.opacity(0.16)).matchedGeometryEffect(id: "tab", in: ns)
+                                    if model.page.id == t.id {
+                                        Pill().fill(Color.white.opacity(0.16)).matchedGeometryEffect(id: "tab", in: ns)
                                     }
                                 }
-                                .contentShape(Capsule())
+                                .contentShape(Pill())
                         }
                         .buttonStyle(.plain)
-                        .foregroundStyle(model.tab == t ? .white : .white.opacity(0.5))
+                        .foregroundStyle(model.page.id == t.id ? .white : .white.opacity(0.5))
                     }
                     Spacer()
                 }
                 .padding(.leading, 6)
             } right: {
-                HStack(spacing: 8) {
-                    Spacer()
-                    if ConfigStore.shared.config.network.speedInNotch {
-                        NetSpeedLabel()
-                    }
-                    if !ConfigStore.shared.config.network.speedInNotch, let a = HingeController.shared.currentAngle {
-                        Label("\(Int(a))°", systemImage: "laptopcomputer").font(.system(size: 11, weight: .medium, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.6)).labelStyle(.titleAndIcon)
-                    }
-                    Text("\(ports.battery.percent)%").font(.system(size: 11, weight: .semibold, design: .rounded)).monospacedDigit()
-                    BatteryGlyph(level: Double(ports.battery.percent) / 100, charging: ports.battery.external)
-                }
+                // what doesn't fit beside the tabs is left out, not squeezed
+                ViewThatFits(in: .horizontal) { status(extras: true); status(extras: false) }
+                    .frame(maxWidth: .infinity, alignment: .trailing)
                 .padding(.trailing, 8)
             }
 
-            Group {
-                switch model.tab {
-                case .home: HomeTab(ns: ns)
-                case .shelf: ShelfTab(targeted: model.dropTargeted)
-                case .mirror: MirrorTab()
-                case .tools: ToolsTab()
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .transition(.blurReplace)
-            .id(model.tab)
+            NotchPageView(page: model.page, ns: ns, targeted: model.dropTargeted)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .id(model.page.id)
+                .transition(.push(from: model.forward ? .trailing : .leading))
             .padding(.horizontal, 18)
             .padding(.bottom, 16)
         }
@@ -734,15 +805,13 @@ struct PressableButtonStyle: ButtonStyle {
     }
 }
 
-private struct HomeTab: View {
+struct MusicBlock: View {
     let ns: Namespace.ID
+    var tight = false
     @ObservedObject private var player = NowPlaying.shared
-    @ObservedObject private var calendar = CalendarService.shared
-
     var body: some View {
-        HStack(spacing: 16) {
             HStack(spacing: 14) {
-                Artwork(image: player.artwork, size: 96, radius: 16)
+                Artwork(image: player.artwork, size: tight ? 62 : 96, radius: tight ? 12 : 16)
                     .matchedGeometryEffect(id: "art", in: ns)
                     .shadow(color: .black.opacity(0.5), radius: 8, y: 4)
                     .scaleEffect(player.isPlaying ? 1 : 0.92)
@@ -750,9 +819,9 @@ private struct HomeTab: View {
                     Text(player.hasTrack ? player.title : "Nothing playing")
                         .font(.system(size: 15, weight: .semibold, design: .rounded)).lineLimit(1)
                     Text(player.hasTrack ? player.artist : "Play something in Music or Spotify")
-                        .font(.system(size: 12, design: .rounded)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
+                        .font(.system(size: 12, design: .rounded)).foregroundStyle(.white.faint(0.6)).lineLimit(1)
                     Scrubber()
-                    HStack(spacing: 22) {
+                    HStack(spacing: tight ? 14 : 22) {
                         Button { player.previous() } label: { Image(systemName: "backward.fill") }
                         Button { player.togglePlay() } label: {
                             Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
@@ -761,19 +830,12 @@ private struct HomeTab: View {
                         }
                         Button { player.next() } label: { Image(systemName: "forward.fill") }
                         Spacer()
-                        Visualizer(playing: player.isPlaying, bars: 5, maxHeight: 16)
+                        if !tight { Visualizer(playing: player.isPlaying, bars: 5, maxHeight: 16) }
                     }
                     .font(.system(size: 16))
                     .buttonStyle(PressableButtonStyle())
                 }
             }
-            .frame(maxWidth: .infinity)
-
-            if ConfigStore.shared.config.notch.calendar {
-                Rectangle().fill(Color.white.opacity(0.1)).frame(width: 1)
-                CalendarPanel(calendar: calendar).frame(width: 170)
-            }
-        }
     }
 }
 
@@ -788,8 +850,8 @@ private struct Scrubber: View {
             VStack(spacing: 3) {
                 GeometryReader { g in
                     ZStack(alignment: .leading) {
-                        Capsule().fill(Color.white.opacity(0.18))
-                        Capsule().fill(Color.white).frame(width: max(0, g.size.width * frac))
+                        Pill().fill(Color.white.opacity(0.18))
+                        Pill().fill(Color.white).frame(width: max(0, g.size.width * frac))
                     }
                     .frame(height: dragValue == nil ? 4 : 7)
                     .frame(maxHeight: .infinity)
@@ -803,14 +865,14 @@ private struct Scrubber: View {
                 HStack {
                     Text(FocusTimer.format(pos)); Spacer(); Text("-" + FocusTimer.format(max(0, player.duration - pos)))
                 }
-                .font(.system(size: 9.5, weight: .medium, design: .rounded)).monospacedDigit().foregroundStyle(.white.opacity(0.5))
+                .font(.system(size: 9.5, weight: .medium, design: .rounded)).monospacedDigit().foregroundStyle(.white.faint(0.5))
             }
         }
         .opacity(player.hasTrack ? 1 : 0.35)
     }
 }
 
-private struct CalendarPanel: View {
+struct CalendarPanel: View {
     @ObservedObject var calendar: CalendarService
 
     var body: some View {
@@ -818,19 +880,19 @@ private struct CalendarPanel: View {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(Date(), format: .dateTime.weekday(.abbreviated)).font(.system(size: 12, weight: .semibold)).foregroundStyle(.red)
                 Text(Date(), format: .dateTime.day()).font(.system(size: 22, weight: .bold, design: .rounded))
-                Text(Date(), format: .dateTime.month(.abbreviated)).font(.system(size: 12)).foregroundStyle(.white.opacity(0.6))
+                Text(Date(), format: .dateTime.month(.abbreviated)).font(.system(size: 12)).foregroundStyle(.white.faint(0.6))
             }
             if calendar.status == .fullAccess || calendar.status == .authorized {
                 if calendar.events.isEmpty {
-                    Text("No upcoming events").font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.5))
+                    Text("No upcoming events").font(.system(size: 11.5)).foregroundStyle(.white.faint(0.5))
                 }
                 ForEach(calendar.events, id: \.eventIdentifier) { e in
                     HStack(spacing: 6) {
-                        Capsule().fill(Color(nsColor: e.calendar.color)).frame(width: 3, height: 24)
+                        Pill().fill(Color(nsColor: e.calendar.color)).frame(width: 3, height: 24)
                         VStack(alignment: .leading, spacing: 0) {
                             Text(e.title ?? "Event").font(.system(size: 11.5, weight: .medium)).lineLimit(1)
                             Text(e.isAllDay ? "All day" : e.startDate.formatted(date: Calendar.current.isDateInToday(e.startDate) ? .omitted : .abbreviated, time: .shortened))
-                                .font(.system(size: 10)).foregroundStyle(.white.opacity(0.5))
+                                .font(.system(size: 10)).foregroundStyle(.white.faint(0.5))
                         }
                     }
                 }
@@ -846,20 +908,20 @@ private struct CalendarPanel: View {
     }
 }
 
-private struct ShelfTab: View {
+struct ShelfTab: View {
     let targeted: Bool
     @ObservedObject private var shelf = ShelfModel.shared
 
     var body: some View {
         if shelf.items.isEmpty {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
+            RoundedRectangle(cornerRadius: corner(18), style: .continuous)
                 .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
                 .foregroundStyle(targeted ? Dawn.tangerine : .white.opacity(0.25))
-                .background(RoundedRectangle(cornerRadius: 18).fill(targeted ? Dawn.tangerine.opacity(0.12) : .clear))
+                .background(RoundedRectangle(cornerRadius: corner(18)).fill(targeted ? Dawn.tangerine.opacity(0.12) : .clear))
                 .overlay(VStack(spacing: 6) {
                     Image(systemName: "tray.and.arrow.down.fill").font(.system(size: 24)).symbolEffect(.bounce, value: targeted)
                     Text("Drop files here to keep them handy").font(.system(size: 12, weight: .medium))
-                }.foregroundStyle(.white.opacity(0.7)))
+                }.foregroundStyle(.white.faint(0.7)))
                 .scaleEffect(targeted ? 1.02 : 1)
                 .animation(.spring(response: 0.3, dampingFraction: 0.6), value: targeted)
         } else {
@@ -872,7 +934,7 @@ private struct ShelfTab: View {
                                 Text(url.lastPathComponent).font(.system(size: 10)).lineLimit(2).multilineTextAlignment(.center).frame(width: 76)
                             }
                             .padding(6)
-                            .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.06)))
+                            .background(RoundedRectangle(cornerRadius: corner(12)).fill(Color.white.opacity(0.06)))
                             .onDrag { NSItemProvider(contentsOf: url) ?? NSItemProvider() }
                             .onTapGesture(count: 2) { NSWorkspace.shared.open(url) }
                             .contextMenu {
@@ -899,12 +961,14 @@ private struct ShelfTab: View {
     }
 }
 
-private struct MirrorTab: View {
+struct MirrorTab: View {
     @ObservedObject private var camera = CameraMirror.shared
 
     var body: some View {
         Group {
-            if camera.denied {
+            if ConfigStore.pretend {
+                RoundedRectangle(cornerRadius: corner(18), style: .continuous).fill(.white.opacity(0.08)).overlay(Image(systemName: "person.crop.circle.fill").font(.system(size: 44)).foregroundStyle(.white.opacity(0.35)))
+            } else if camera.denied {
                 VStack(spacing: 6) {
                     Image(systemName: "video.slash.fill").font(.system(size: 22))
                     Text("Camera access is off for Tactile").font(.system(size: 12))
@@ -912,34 +976,32 @@ private struct MirrorTab: View {
                         if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera") { NSWorkspace.shared.open(u) }
                     }.buttonStyle(.plain).foregroundStyle(Dawn.tangerine).font(.system(size: 12, weight: .medium))
                 }
+            } else if !camera.wanted {
+                Button { camera.wanted = true } label: {
+                    VStack(spacing: 7) { Image(systemName: "camera.fill").font(.system(size: 22)); Text("Show me").font(.system(size: 12, weight: .semibold)) }
+                        .foregroundStyle(.white.faint(0.7)).frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(RoundedRectangle(cornerRadius: corner(18), style: .continuous).fill(.white.opacity(0.08))).contentShape(Rectangle())
+                }.buttonStyle(.plain)
             } else {
                 CameraPreview(session: camera.session)
-                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.white.opacity(0.1)))
+                    .clipShape(RoundedRectangle(cornerRadius: corner(18), style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: corner(18), style: .continuous).strokeBorder(Color.white.opacity(0.1)))
             }
         }
-        .onAppear { camera.start() }
+        .onAppear { if !ConfigStore.pretend, camera.wanted { camera.start() } }
+        .onChange(of: camera.wanted) { _, on in if !ConfigStore.pretend { on ? camera.start() : camera.stop() } }
         .onDisappear { camera.stop() }
     }
 }
 
-private struct ToolsTab: View {
+struct TimerBlock: View {
     @ObservedObject private var timer = FocusTimer.shared
-    @ObservedObject private var stats = SystemStats.shared
-    @ObservedObject private var slap = SlapController.shared
-    @ObservedObject private var hinge = HingeController.shared.model
-    @ObservedObject private var power = PowerLab.shared
-    @ObservedObject private var net = NetworkLab.shared
-    @ObservedObject private var metronome = Metronome.shared
-
     var body: some View {
-        HStack(spacing: 14) {
-            // Timer
             VStack(spacing: 8) {
                 ZStack {
                     Circle().stroke(Color.white.opacity(0.12), lineWidth: 6)
                     Circle().trim(from: 0, to: timer.running ? 1 - timer.progress : 0)
-                        .stroke(Color.orange, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                        .stroke(Dawn.tangerine, style: StrokeStyle(lineWidth: 6, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                         .animation(.linear(duration: 0.5), value: timer.remaining)
                     Text(timer.running ? FocusTimer.format(timer.remaining) : "Timer")
@@ -954,15 +1016,19 @@ private struct ToolsTab: View {
                             .buttonStyle(.plain)
                             .font(.system(size: 10.5, weight: .semibold, design: .rounded))
                             .padding(.horizontal, 6).padding(.vertical, 3)
-                            .background(Capsule().fill(Color.white.opacity(0.1)))
+                            .background(Pill().fill(Color.white.opacity(0.1)))
                     }
                 }
             }
-            .frame(width: 150)
+    }
+}
 
-            Rectangle().fill(Color.white.opacity(0.1)).frame(width: 1)
-
-            // Live sensors
+struct StatsBlock: View {
+    @ObservedObject private var stats = SystemStats.shared
+    @ObservedObject private var hinge = HingeController.shared.model
+    @ObservedObject private var power = PowerLab.shared
+    @ObservedObject private var net = NetworkLab.shared
+    var body: some View {
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 7) {
                 statRow("cpu", "CPU", String(format: "%.0f%%", stats.cpu * 100), stats.cpu)
                 statRow("memorychip", "Memory", String(format: "%.1f / %.0f GB", stats.memoryUsed, stats.memoryTotal), stats.memoryUsed / max(stats.memoryTotal, 1))
@@ -970,42 +1036,43 @@ private struct ToolsTab: View {
                 statRow("wifi", "Wi‑Fi", net.rssi != 0 ? "\(net.rssi) dBm  ·  ↓\(NetworkLab.rate(net.down))" : "Off", min(max(Double(net.rssi + 90) / 50, 0), 1))
                 statRow("laptopcomputer", "Lid angle", "\(Int(hinge.angle))°", min(hinge.angle / 135, 1))
             }
-            .frame(maxWidth: .infinity)
-
-            Rectangle().fill(Color.white.opacity(0.1)).frame(width: 1)
-
-            VStack(spacing: 6) {
-                tool("square.grid.2x2.fill", "Tactile") { MainWindow.shared.show() }
-                tool(metronome.running ? "metronome.fill" : "metronome", metronome.running ? "Stop beat" : "Metronome") { metronome.toggle() }
-                tool("clock.badge", "Feel time") { HapticMorse.shared.tellTime() }
-                tool("lock.shield.fill", "Alarm") { TheftAlarm.shared.arm() }
-            }
-            .frame(width: 124)
-        }
         .onAppear { stats.retain(); power.retainUI(); net.retain() }
         .onDisappear { stats.release(); power.releaseUI(); net.release() }
     }
 
     private func statRow(_ icon: String, _ label: String, _ value: String, _ frac: Double) -> some View {
         GridRow {
-            Image(systemName: icon).foregroundStyle(.white.opacity(0.6)).frame(width: 16)
+            Image(systemName: icon).foregroundStyle(.white.faint(0.6)).frame(width: 16)
             VStack(alignment: .leading, spacing: 3) {
                 HStack {
-                    Text(label).foregroundStyle(.white.opacity(0.6))
+                    Text(label).foregroundStyle(.white.faint(0.6))
                     Spacer()
                     Text(value).monospacedDigit().contentTransition(.numericText())
                 }
                 .font(.system(size: 11, weight: .medium, design: .rounded))
                 GeometryReader { g in
                     ZStack(alignment: .leading) {
-                        Capsule().fill(Color.white.opacity(0.1))
-                        Capsule().fill(Dawn.tangerine).frame(width: g.size.width * min(max(frac, 0), 1))
+                        Pill().fill(Color.white.opacity(0.1))
+                        Pill().fill(Dawn.tangerine).frame(width: g.size.width * min(max(frac, 0), 1))
                     }
                 }
                 .frame(height: 3)
                 .animation(.spring(response: 0.4), value: frac)
             }
         }
+    }
+
+}
+
+struct ToolsBlock: View {
+    @ObservedObject private var metronome = Metronome.shared
+    var body: some View {
+            VStack(spacing: 6) {
+                tool("square.grid.2x2.fill", "Tactile") { MainWindow.shared.show() }
+                tool(metronome.running ? "metronome.fill" : "metronome", metronome.running ? "Stop beat" : "Metronome") { metronome.toggle() }
+                tool("clock.badge", "Feel time") { HapticMorse.shared.tellTime() }
+                tool("lock.shield.fill", "Alarm") { TheftAlarm.shared.arm() }
+            }
     }
 
     private func tool(_ icon: String, _ label: String, action: @escaping () -> Void) -> some View {
@@ -1015,12 +1082,11 @@ private struct ToolsTab: View {
                 .font(.system(size: 11.5, weight: .medium))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 10).padding(.vertical, 6)
-                .background(Capsule().fill(Color.white.opacity(0.08)))
+                .background(Pill().fill(Color.white.opacity(0.08)))
         }
         .buttonStyle(PressableButtonStyle())
     }
 }
-
 
 /// Live download / upload speed for the open notch header.
 struct NetSpeedLabel: View {
@@ -1035,7 +1101,7 @@ struct NetSpeedLabel: View {
         .lineLimit(1)
         .fixedSize()
         .font(.system(size: 10, weight: .medium, design: .rounded))
-        .foregroundStyle(.white.opacity(0.7))
+        .foregroundStyle(.white.faint(0.7))
         .onAppear { net.retain() }
         .onDisappear { net.release() }
     }

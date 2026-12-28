@@ -11,15 +11,22 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
     case overview
     case controlPad, notch, slap, knock, hinge
     case launcher, storage, windows, switcher, mixer, mouse, clipboard, menuBar, widgets, awake, tweaks
+    case wallpaper, stats, fans, look, ring
     case motion, light, force, sound, camera, haptics
     case charge, ports, power, bluetooth, network, disks
-    case general
+    case alive
+    case general, permissions
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .overview: return "Overview"
+        case .wallpaper: return "Live Wallpaper"
+        case .ring: return "Ring Light"
+        case .stats: return "Stats"
+        case .fans: return "Fans"
+        case .look: return "Look"
         case .controlPad: return "Control Pad"
         case .launcher: return "Launcher"
         case .mixer: return "Mixer & Equaliser"
@@ -48,13 +55,20 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
         case .bluetooth: return "Bluetooth"
         case .network: return "Wi‑Fi & Network"
         case .disks: return "Disks"
-        case .general: return "General & Permissions"
+        case .general: return "General"
+        case .permissions: return "Permissions"
+        case .alive: return "Alive"
         }
     }
 
     var symbol: String {
         switch self {
         case .overview: return "square.grid.2x2.fill"
+        case .wallpaper: return "sparkles.tv.fill"
+        case .ring: return "rectangle.inset.filled"
+        case .stats: return "chart.bar.fill"
+        case .fans: return "fan.fill"
+        case .look: return "paintpalette.fill"
         case .controlPad: return "rectangle.and.hand.point.up.left.fill"
         case .launcher: return "text.magnifyingglass"
         case .mixer: return "slider.vertical.3"
@@ -84,15 +98,18 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
         case .network: return "wifi"
         case .disks: return "internaldrive.fill"
         case .general: return "gearshape.fill"
+        case .permissions: return "checkmark.shield.fill"
+        case .alive: return "wand.and.stars"
         }
     }
 
     var tint: Color {
+        if LookBook.shared.theme.oneColour { return Dawn.tangerine }
         switch self {
-        case .controlPad, .clipboard, .sound, .storage, .launcher: return Dawn.tangerine
-        case .slap, .tweaks, .motion: return Dawn.red
-        case .overview, .knock, .awake, .light, .power, .widgets, .charge, .switcher: return Dawn.amber
-        case .hinge, .windows, .camera, .ports, .bluetooth, .network, .mixer: return Dawn.sky
+        case .controlPad, .clipboard, .sound, .storage, .launcher, .stats, .look, .alive: return Dawn.tangerine
+        case .slap, .tweaks, .motion: return Dawn.deep
+        case .overview, .knock, .awake, .light, .power, .widgets, .charge, .switcher, .ring, .permissions: return Dawn.amber
+        case .hinge, .windows, .camera, .ports, .bluetooth, .network, .mixer, .fans, .wallpaper: return Dawn.sky
         case .notch, .menuBar, .haptics, .disks: return Dawn.ink
         case .mouse, .force, .general: return Dawn.steel
         }
@@ -114,10 +131,11 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
     static let sections: [(String, [Page])] = [
         ("", [.overview]),
         ("Tools", [.controlPad, .notch, .slap, .knock, .hinge]),
-        ("Utilities", [.launcher, .switcher, .storage, .windows, .mixer, .clipboard, .mouse, .menuBar, .widgets, .awake, .tweaks]),
+        ("Utilities", [.launcher, .switcher, .storage, .windows, .mixer, .wallpaper, .ring, .clipboard, .mouse, .menuBar, .widgets, .awake, .tweaks]),
         ("Sensors", [.motion, .light, .force, .sound, .camera, .haptics]),
-        ("Hardware", [.charge, .ports, .power, .bluetooth, .network, .disks]),
-        ("", [.general]),
+        ("Hardware", [.stats, .fans, .charge, .ports, .power, .bluetooth, .network, .disks]),
+        ("Effects", [.alive]),
+        ("Tactile", [.look, .general, .permissions]),
     ]
 }
 
@@ -143,7 +161,7 @@ final class MainWindow: NSObject, NSWindowDelegate {
             w.toolbar = bar
             w.toolbarStyle = .unified
             w.isMovableByWindowBackground = true
-            w.appearance = NSAppearance(named: .aqua) // the floors are bright
+            w.appearance = LookController.shared.appearance
             w.isReleasedWhenClosed = false
             w.minSize = NSSize(width: 1000, height: 640)
             w.delegate = self
@@ -180,7 +198,7 @@ struct MainView: View {
                 Sidebar(model: model)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(page.title.uppercased())
-                        .font(.giant(58)).foregroundStyle(Dawn.ink).tracking(-1.5).lineLimit(1).minimumScaleFactor(0.4)
+                        .font(.giant(58)).foregroundStyle(Dawn.text).tracking(-1.5).lineLimit(1).minimumScaleFactor(0.4)
                         .frame(maxWidth: .infinity, minHeight: 62, alignment: .leading)
                         .padding(.horizontal, 26).padding(.top, 34)
                         .accessibilityAddTraits(.isHeader)
@@ -189,7 +207,7 @@ struct MainView: View {
             }
         }
         .animation(.easeOut(duration: 0.3), value: page)
-        .tint(Dawn.tangerine)
+        .tint(Dawn.control)
         .ignoresSafeArea(edges: .top)
         .frame(minWidth: 1000, minHeight: 640)
     }
@@ -201,6 +219,11 @@ struct MainView: View {
                 case .controlPad: ControlPadPage(store: store)
                 case .launcher: LauncherPage(store: store)
                 case .mixer: MixerPage(store: store)
+                case .wallpaper: WallpaperPage(store: store)
+                case .ring: RingPage(store: store)
+                case .stats: StatsPage(store: store, go: { model.page = $0 })
+                case .fans: FansPage(store: store)
+                case .look: LookPage(store: store)
                 case .switcher: SwitcherPage(store: store)
                 case .charge: ChargePage(store: store)
                 case .mouse: MousePage(store: store)
@@ -227,6 +250,8 @@ struct MainView: View {
                 case .network: NetworkPage(store: store)
                 case .disks: DisksPage(store: store)
                 case .general: GeneralPage(store: store)
+                case .permissions: PermissionsPage()
+                case .alive: AlivePage(store: store)
                 }
             }
             .id(model.page)
@@ -241,12 +266,12 @@ private struct Sidebar: View {
     @State private var hover: Page?
 
     var body: some View {
-        ScrollViewReader { proxy in
+        VStack(spacing: 0) { ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(Array(Page.sections.enumerated()), id: \.offset) { _, section in
                         if !section.0.isEmpty {
-                            Text(section.0).font(.system(size: 12, weight: .bold).width(.expanded)).foregroundStyle(.white.opacity(0.6))
+                            Text(section.0).font(.system(size: 12, weight: .bold).width(.expanded)).foregroundStyle(.white.faint(0.6))
                                 .padding(.horizontal, 10).padding(.top, 14).padding(.bottom, 4)
                         }
                         ForEach(section.1) { p in row(p).id(p) }
@@ -259,10 +284,10 @@ private struct Sidebar: View {
             .onChange(of: model.page) { _, p in if let p { withAnimation { proxy.scrollTo(p) } } }
         }
         .clipped() // rows must not slide under the window's buttons
+        UpdateCard() }
         .padding(.top, 48)
         .frame(width: 226)
-        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Dawn.ink))
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .slab(22)
         .padding(8)
         .focusable().focusEffectDisabled()
         .onMoveCommand { d in
@@ -279,15 +304,15 @@ private struct Sidebar: View {
             HStack(spacing: 10) {
                 Image(systemName: p.symbol)
                     .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(p.tint == Dawn.amber ? Dawn.ink : .white)
+                    .foregroundStyle(Dawn.on(p.tint))
                     .frame(width: 25, height: 25)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(p.tint == Dawn.ink ? Color(white: 0.24) : p.tint))
+                    .background(RoundedRectangle(cornerRadius: corner(8), style: .continuous).fill(p.tint == Dawn.ink ? Color(white: 0.24) : p.tint))
                 Text(p.title).font(.system(size: 13, weight: on ? .bold : .medium)).lineLimit(1)
                 Spacer(minLength: 0)
             }
             .foregroundStyle(on ? Dawn.ink : .white)
-            .padding(.horizontal, 7).frame(height: 35)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(on ? Dawn.cream : .white.opacity(hover == p ? 0.1 : 0)))
+            .padding(.horizontal, 7).frame(height: LookBook.shared.theme.compact ? 29 : 35)
+            .background(RoundedRectangle(cornerRadius: corner(12), style: .continuous).fill(on ? Dawn.cream : .white.opacity(hover == p ? 0.1 : 0)))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -308,8 +333,7 @@ struct Hero<Content: View>: View {
             .frame(maxWidth: .infinity)
             .frame(height: height)
             .padding(16)
-            .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Dawn.ink))
-            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Color.white.opacity(0.08)))
+            .slab(24)
             .environment(\.colorScheme, .dark)
             .foregroundStyle(.white)
     }
@@ -328,7 +352,7 @@ struct PageForm<HeroContent: View, Content: View>: View {
                     .listRowInsets(EdgeInsets())
             }
             .listRowBackground(Color.clear)
-            content.listRowBackground(Color.white.opacity(0.55))
+            content.listRowBackground(Dawn.row)
         }
         .tactileForm()
     }
@@ -403,9 +427,9 @@ struct BigValue: View {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(value).font(.giant(42)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.45)
                     .contentTransition(.numericText())
-                Text(unit).font(.system(size: 18, weight: .semibold, design: .rounded)).fixedSize().foregroundStyle(.white.opacity(0.6))
+                Text(unit).font(.system(size: 18, weight: .semibold, design: .rounded)).fixedSize().foregroundStyle(.white.faint(0.6))
             }
-            if let caption { Text(caption).font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.6)) }
+            if let caption { Text(caption).font(.system(size: 12, weight: .medium)).foregroundStyle(.white.faint(0.6)) }
         }
     }
 }
@@ -413,11 +437,12 @@ struct BigValue: View {
 struct MeterBar: View {
     let value: Double   // 0…1
     var color: Color = Dawn.tangerine
+    var track = Color.white.opacity(0.1)
     var body: some View {
         GeometryReader { g in
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.1))
-                Capsule().fill(color.gradient).frame(width: max(4, g.size.width * min(max(value, 0), 1)))
+                Pill().fill(track)
+                Pill().fill(color.gradient).frame(width: max(4, g.size.width * min(max(value, 0), 1)))
             }
         }
         .frame(height: 6)
@@ -474,12 +499,12 @@ struct OverviewGrid: View {
                         Sparkline(values: motion.seismo, range: 0...60, color: .red).frame(height: 44)
                     }
                     tile(.light, "Ambient light", light.lux.map { String(format: "%.0f lux", $0) } ?? "—", lightLabel(light.lux)) {
-                        Sparkline(values: light.history, color: .yellow).frame(height: 44)
+                        Sparkline(values: light.history, color: Dawn.amber).frame(height: 44)
                     }
                     tile(.power, "Battery", "\(ports.battery.percent)%", batteryLine) {
                         MeterBar(value: Double(ports.battery.percent) / 100, color: ports.battery.external ? .green : .white)
                     }
-                    tile(.power, "Thermals", power.thermal.soc > 0 ? String(format: "%.0f°C", power.thermal.soc) : "—", fanLine) {
+                    tile(.stats, "Thermals", power.thermal.soc > 0 ? String(format: "%.0f°C", power.thermal.soc) : "—", fanLine) {
                         MeterBar(value: power.thermal.soc / 105, color: power.thermal.soc > 85 ? .red : .orange)
                     }
                     tile(.network, "Wi‑Fi", net.rssi != 0 ? "\(net.rssi) dBm" : "Off", "↓ \(NetworkLab.rate(net.down))  ↑ \(NetworkLab.rate(net.up))") {
@@ -501,12 +526,12 @@ struct OverviewGrid: View {
                         HStack {
                             Circle().fill(disks.reading ? Color.green : Color.white.opacity(0.15)).frame(width: 10)
                             Text("read").font(.caption)
-                            Circle().fill(disks.writing ? Color.orange : Color.white.opacity(0.15)).frame(width: 10)
+                            Circle().fill(disks.writing ? Dawn.tangerine : Color.white.opacity(0.15)).frame(width: 10)
                             Text("write").font(.caption)
                         }
                     }
                     tile(.slap, "Slaps today", "\(slap.todayCount)", String(format: "Hardest %.2f g", slap.hardest)) {
-                        MeterBar(value: slap.lastIntensity, color: .orange)
+                        MeterBar(value: slap.lastIntensity, color: Dawn.tangerine)
                     }
                     tile(.motion, "Theft alarm", alarmText, "Arm from the Motion page, a knock code or the notch") {
                         Image(systemName: alarm.state == .disarmed ? "lock.open" : "lock.shield.fill")
@@ -562,18 +587,18 @@ struct OverviewGrid: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Image(systemName: page.symbol).font(.system(size: 14, weight: .bold)).foregroundStyle(page.glow)
-                    Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.65))
+                    Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.faint(0.65))
                     Spacer()
-                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(.white.opacity(0.3))
+                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(.white.faint(0.3))
                 }
                 Text(value).font(.giant(27)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
                     .contentTransition(.numericText())
                 visual()
-                Text(caption).font(.system(size: 11)).foregroundStyle(.white.opacity(0.55)).lineLimit(1)
+                Text(caption).font(.system(size: 11)).foregroundStyle(.white.faint(0.55)).lineLimit(1)
             }
             .padding(17)
             .frame(maxWidth: .infinity, minHeight: 172, maxHeight: 172, alignment: .topLeading)
-            .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Dawn.ink))
+            .slab(24)
             .environment(\.colorScheme, .dark)
             .foregroundStyle(.white)
         }
@@ -590,7 +615,7 @@ struct Grid4<Content: View>: View {
     }
 }
 
-// MARK: - General & permissions
+// MARK: - General
 
 struct GeneralPage: View {
     @ObservedObject var store: ConfigStore
@@ -613,8 +638,32 @@ struct GeneralPage: View {
                     Spacer()
                     Button("Reset everything to defaults", role: .destructive) { store.config = Config() }
                 }
-            } header: { Text("General") }
+            }
 
+            UpdateRows(store: store)
+
+            Section("About") {
+                LabeledContent("Accelerometer", value: Accelerometer.shared.available ? "Found" : "Not found")
+                LabeledContent("Gyroscope", value: SPUStream.gyroscope.available ? "Found" : "Not found")
+                LabeledContent("Lid angle sensor", value: LidAngleSensor.shared.available ? "Found" : "Not found")
+                LabeledContent("Ambient light sensor", value: AmbientLightSensor.shared.available ? "Found" : "Not found")
+                LabeledContent("Trackpads", value: "\(max(MultitouchMonitor.shared.deviceCount, 0))")
+                LabeledContent("Sensors streaming now", value: (Accelerometer.shared.subscribers + SPUStream.gyroscope.subscribers.map { "gyro:\($0)" }).joined(separator: ", ").ifEmpty("none"))
+            }
+        }
+        .tactileForm()
+        .onReceive(timer) { _ in tick += 1 }
+    }
+}
+
+// MARK: - Permissions
+
+struct PermissionsPage: View {
+    @State private var tick = 0
+    private let timer = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
+
+    var body: some View {
+        Form {
             Section {
                 permission("Accessibility", "Control pad hold key, tilt-scroll, sending keys", AXIsProcessTrusted() ? .granted : .missing,
                            "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") { Permissions.promptAccessibility() }
@@ -630,19 +679,10 @@ struct GeneralPage: View {
                            "x-apple.systempreferences:com.apple.preference.security?Privacy_AudioCapture") { AudioSpectrum.shared.retain(key: "probe"); DispatchQueue.main.asyncAfter(deadline: .now() + 2) { AudioSpectrum.shared.release(key: "probe") } }
                 permission("Automation", "Music/Spotify now playing, Dark Mode switching", .unknown,
                            "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") { Appearance.setDark(Appearance.isDark) }
-            } header: { Text("Permissions") } footer: {
+            } footer: {
                 Footnote("Each feature asks for its permission the first time you turn it on. Everything stays on this Mac.")
             }
             .id(tick)
-
-            Section("About") {
-                LabeledContent("Accelerometer", value: Accelerometer.shared.available ? "Found" : "Not found")
-                LabeledContent("Gyroscope", value: SPUStream.gyroscope.available ? "Found" : "Not found")
-                LabeledContent("Lid angle sensor", value: LidAngleSensor.shared.available ? "Found" : "Not found")
-                LabeledContent("Ambient light sensor", value: AmbientLightSensor.shared.available ? "Found" : "Not found")
-                LabeledContent("Trackpads", value: "\(max(MultitouchMonitor.shared.deviceCount, 0))")
-                LabeledContent("Sensors streaming now", value: (Accelerometer.shared.subscribers + SPUStream.gyroscope.subscribers.map { "gyro:\($0)" }).joined(separator: ", ").ifEmpty("none"))
-            }
         }
         .tactileForm()
         .onReceive(timer) { _ in tick += 1 }

@@ -335,6 +335,7 @@ struct TempReading: Identifiable, Equatable {
 struct FanReading: Equatable {
     var actual: Double
     var max: Double
+    var min = 0.0
 }
 
 struct ThermalSummary: Equatable {
@@ -374,7 +375,7 @@ final class ThermalSensors {
         let smc = SMC.shared
         let n = Int(smc.uint("FNum") ?? 0)
         for i in 0..<min(n, 4) {
-            s.fans.append(FanReading(actual: smc.float("F\(i)Ac") ?? 0, max: smc.float("F\(i)Mx") ?? 0))
+            s.fans.append(FanReading(actual: smc.float("F\(i)Ac") ?? 0, max: smc.float("F\(i)Mx") ?? 0, min: smc.float("F\(i)Mn") ?? 0))
         }
         s.systemWatts = smc.float("PSTR") ?? 0
         return s

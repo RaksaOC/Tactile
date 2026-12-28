@@ -165,7 +165,11 @@ struct LaunchItem: Identifiable {
 }
 
 extension LaunchItem {
-    static let ink = NSColor(Dawn.steel), hot = NSColor(Dawn.tangerine), sky = NSColor(Dawn.sky), sun = NSColor(Dawn.amber), red = NSColor(Dawn.red)
+    static var ink: NSColor { NSColor(Dawn.steel) }
+    static var hot: NSColor { NSColor(Dawn.tangerine) }
+    static var sky: NSColor { NSColor(Dawn.sky) }
+    static var sun: NSColor { NSColor(Dawn.amber) }
+    static var red: NSColor { NSColor(Dawn.red) }
 
     static func app(_ path: String, name: String) -> LaunchItem {
         LaunchItem(id: "app:" + path, title: name, icon: .file(path), kind: "App", words: [((path as NSString).lastPathComponent as NSString).deletingPathExtension], copy: path, path: path) {
@@ -264,6 +268,9 @@ final class LaunchCatalog {
             act(.playPause, "Play or Pause", "music"), act(.nextTrack, "Next Track", "song skip"), act(.previousTrack, "Previous Track", "song"), act(.mute, "Mute", "volume sound"),
             act(.screenshot, "Screenshot an Area", "capture"), act(.screenshotTool, "Screenshot Toolbar", "capture record screen"), act(.missionControl, "Mission Control"), act(.showDesktop, "Show Desktop"),
             act(.toggleDarkMode, Appearance.isDark ? "Light Mode" : "Dark Mode", "dark light theme appearance"), act(.armAlarm, "Arm Theft Alarm"),
+            cmd("ring", RingLight.shared.on ? "Ring Light Off" : "Ring Light On", "rectangle.inset.filled", "lamp selfie video call") { RingLight.shared.toggle() },
+            cmd("wall", c.wallpaper.enabled ? "Live Wallpaper Off" : "Live Wallpaper On", "sparkles.tv.fill", "background desktop") { ConfigStore.shared.config.wallpaper.enabled.toggle() },
+            cmd("wallnext", "Next Live Wallpaper", "forward.fill", "background desktop change", after: .stay) { WallpaperController.shared.next() },
             cmd("sleep", "Sleep", "moon.fill") { AwakeController.shared.sleepNow() },
             cmd("awake", AwakeController.shared.session == nil ? "Keep Awake" : "Stop Keeping Awake", "cup.and.saucer.fill", "caffeine sleep") { AwakeController.shared.toggleSession() },
             cmd("clipboard", "Clipboard History", "doc.on.clipboard.fill", "paste copy") { ClipboardPanel.shared.show() },

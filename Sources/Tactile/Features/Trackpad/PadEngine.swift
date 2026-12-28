@@ -214,7 +214,7 @@ final class PadEngine {
             SystemValue.set(fn, v)
             c.lastValue = v
             hud.edgeValues[e] = v
-            if crossed { Haptics.tick() }
+            if crossed { Haptics.play(.padEdge) }
         } else if fn == .scroll {
             let k: CGFloat = 1400 * CGFloat(sens)
             c.scrollRemainder.x += (p.x - prev.x) * k * aspect
@@ -249,7 +249,7 @@ final class PadEngine {
         default: break
         }
         hud.pulse(edge: e, direction: dir)
-        Haptics.tick()
+        Haptics.play(.padEdge)
     }
 
     private func end(_ c: Contact, now: CFTimeInterval) {
@@ -297,14 +297,14 @@ final class PadEngine {
             return true
         }
         hud.flash(symbol: nil, text: "\(r.shape.glyph)  \(action.displayName)")
-        Haptics.click()
+        Haptics.play(.padShape)
         ActionRunner.run(action)
         return true
     }
 
     private func perform(_ action: PadAction) {
         guard action.kind != .none else { return }
-        Haptics.click()
+        Haptics.play(.padButton)
         hud.flash(symbol: action.kind.symbol, text: action.displayName)
         ActionRunner.run(action)
     }

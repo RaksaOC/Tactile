@@ -389,7 +389,7 @@ final class SlapController: ObservableObject {
 
         let volume = c.dynamicVolume ? c.volume * (0.35 + 0.65 * intensity) : c.volume
         SoundEngine.shared.play(pack: c.sound, intensity: intensity, volume: volume)
-        if c.haptics { Haptics.click() }
+        if c.haptics { Haptics.play(.slap) }
         if c.flash { ScreenFlash.flash(intensity: intensity) }
         ActivityBus.shared.post(.slap(count: combo, intensity: intensity))
 

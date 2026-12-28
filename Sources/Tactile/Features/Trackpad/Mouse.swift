@@ -631,19 +631,19 @@ struct MousePage: View {
     private var hero: some View {
         HStack(alignment: .top, spacing: 24) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Devices").font(.caption).foregroundStyle(.white.opacity(0.55))
+                Text("Devices").font(.caption).foregroundStyle(.white.faint(0.55))
                 ForEach(mouse.devices.filter { $0.builtIn || $0.name.range(of: "(?i)keyboard|\\bkb\\b", options: .regularExpression) == nil }) { d in
                     HStack(spacing: 8) {
                         Image(systemName: d.builtIn ? "rectangle.and.hand.point.up.left" : "computermouse").frame(width: 22)
                         Text(d.builtIn ? "Built-in trackpad" : d.name).foregroundStyle(.white)
-                        if !d.transport.isEmpty, !d.builtIn { Text(d.transport).foregroundStyle(.white.opacity(0.45)) }
+                        if !d.transport.isEmpty, !d.builtIn { Text(d.transport).foregroundStyle(.white.faint(0.45)) }
                     }
                     .font(.system(size: 13, weight: .medium))
                 }
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 8) {
-                Text("Last scroll").font(.caption).foregroundStyle(.white.opacity(0.55))
+                Text("Last scroll").font(.caption).foregroundStyle(.white.faint(0.55))
                 Text(mouse.lastScroll.isEmpty ? (mouse.tapRunning ? "Scroll to see it here" : "No changes active") : mouse.lastScroll)
                     .font(.system(size: 20, weight: .semibold, design: .rounded)).foregroundStyle(.white).monospacedDigit()
                 Label(mouse.tapRunning ? "Active" : "Idle", systemImage: mouse.tapRunning ? "checkmark.circle.fill" : "pause.circle")
