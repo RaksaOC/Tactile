@@ -1,0 +1,275 @@
+import AppKit
+import CoreAudio
+import CSound
+import Foundation
+
+/// Checks for the launcher, charging and the mixer that need no hardware.
+enum FeatureTest {
+    private static var failed = 0, passed = 0
+    private static func check(_ name: String, _ ok: Bool, _ got: Any = "") { if ok { passed += 1 } else { failed += 1; print("FAIL", name, got) } }
+
+    static func run() -> Int32 {
+        _ = NSApplication.shared
+        sums(); search(); keys(); switching(); charging(); chargeLoop(); sound()
+        print("\(passed) passed, \(failed) failed")
+        return failed == 0 ? 0 : 1
+    }
+
+    // MARK: Launcher
+
+    private static func sums() {
+        for (q, want) in [
+            ("2+2", "4"), ("2 + 3 * 4", "14"), ("(2+3)*4", "20"), ("2^10", "1,024"), ("2^3^2", "512"), ("-2^2", "-4"), ("18% of 240", "43.2"), ("200 + 10%", "220"), ("200 - 10%", "180"), ("50 * 10%", "5"),
+            ("0.1+0.2", "0.3"), ("sqrt(16)", "4"), ("sqrt 16", "4"), ("√81", "9"), ("1,000 * 3", "3,000"), ("10/4", "2.5"), ("3 x 4", "12"), ("7×8", "56"), ("(1+2", "3"), ("5=", nil), ("2 pi", nil), ("2*pi", "6.28318531"),
+            ("1/0", nil), ("42", nil), ("hello", nil), ("2026-12-28", nil), ("", nil), ("1+", nil), ("1password", nil), ("photoshop 2024", nil),
+            ("5 km in miles", "3.1069 mi"), ("5km", "3.1069 mi"), ("100 f to c", "37.7778 °C"), ("0 c", "32 °F"), ("1 gb in mb", "1,000 MB"), ("90 min in hours", "1.5 hr"), ("2 weeks in days", "14 days"), ("5 km in kg", nil), ("5 xyz", nil),
+        ] as [(String, String?)] {
+            let a = Calculator.answer(q)?.text
+            check("sum: \(q)", a == want, "\(a ?? "nil"), wanted \(want ?? "nil")")
+        }
+        check("paste value", Calculator.answer("1000*3")?.plain == "3000")
+        let noon = Date(timeIntervalSince1970: 1_798_459_200) // 2026-12-28 12:00 UTC
+        check("time in tokyo", Calculator.answer("time in tokyo", now: noon)?.text.hasPrefix("9:00") == true || Calculator.answer("time in tokyo", now: noon)?.text == "21:00", Calculator.answer("time in tokyo", now: noon) as Any)
+        check("time in nowhere", Calculator.answer("time in qqqq") == nil)
+        for (q, want) in [("10", 10), ("10 min", 10), ("1h 30m", 90), ("90s", 1.5), ("2 hours", 120), ("0", nil), ("abc", nil), ("5 apples", nil), ("9999", nil)] as [(String, Double?)] { check("minutes: \(q)", Calculator.minutes(q) == want, Calculator.minutes(q) as Any) }
+        check("deep brackets", Calculator.answer(String(repeating: "(", count: 150) + "1") == nil)
+    }
+
+    private static func search() {
+        func best(_ q: String, _ names: [String]) -> String? { names.compactMap { n in Matcher.score(Matcher.fold(q), Matcher.fold(n)).map { (n, $0) } }.max { $0.1 < $1.1 }?.0 }
+        let apps = ["Safari", "System Settings", "Visual Studio Code", "Notes", "Voice Memos", "Photos", "Photo Booth", "Google Chrome", "Calendar", "Calculator", "Café Finder", "Activity Monitor"]
+        for (q, want) in [("saf", "Safari"), ("vsc", "Visual Studio Code"), ("code", "Visual Studio Code"), ("chrome", "Google Chrome"), ("cafe", "Café Finder"), ("photos", "Photos"), ("photo b", "Photo Booth"), ("am", "Activity Monitor"), ("calc", "Calculator"), ("sys set", "System Settings"), ("zzz", nil), ("clndr", "Calendar")] as [(String, String?)] {
+            check("find \(q)", best(q, apps) == want, best(q, apps) as Any)
+        }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("launcher-\(UUID()).json")
+        let m = LaunchMemory(url: file)
+        m.picked("a", for: "x"); m.picked("a", for: "x"); m.picked("b", for: "y")
+        check("remembers", m.boost("a", query: "x") > m.boost("a", query: "q") && m.boost("a", query: "q") > m.boost("c", query: "q"))
+        check("order", m.top(5) == ["a", "b"]); check("kept", LaunchMemory(url: file).top(1) == ["a"])
+        m.clear(); check("forgets", LaunchMemory(url: file).top(5).isEmpty)
+
+        let l = LauncherConfig().links
+        check("link", LaunchSearch.link("yt lo-fi & chill", l)?.0.resolved("lo-fi & chill")?.absoluteString == "https://www.youtube.com/results?search_query=lo-fi%20%26%20chill")
+        check("link alone", LaunchSearch.link("yt", l) == nil); check("no link", LaunchSearch.link("ytx a", l) == nil)
+        for (q, want) in [("github.com", "https://github.com"), ("https://a.b/c?d=1", "https://a.b/c?d=1"), ("localhost:3000", "http://localhost:3000"), ("notes.txt", nil), ("hello", nil), ("3.5", nil), ("a b.com", nil)] as [(String, String?)] { check("address \(q)", LaunchSearch.address(q)?.absoluteString == want, LaunchSearch.address(q) as Any) }
+        check("files only", LaunchSearch.filesOnly(" cv") == "cv" && LaunchSearch.filesOnly("find cv") == "cv" && LaunchSearch.filesOnly("cv") == nil)
+        check("snippet", Snippet(keyword: "a", text: "Hi {clipboard}").filled(clipboard: "you") == "Hi you")
+        check("apps on this Mac", LaunchCatalog.findApps().contains { $0.title == "Calculator" })
+    }
+
+    private static func keys() {
+        let l = LauncherController.shared
+        func press(_ code: UInt16, _ mods: NSEvent.ModifierFlags = [], _ c: String = "") { _ = l.key(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: mods, timestamp: 0, windowNumber: 0, context: nil, characters: c, charactersIgnoringModifiers: c, isARepeat: false, keyCode: code)!) }
+        LaunchCatalog.shared.refresh(force: true)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 1.5))
+        l.query = "calculator"
+        check("finds the app", l.results.first?.kind == "App", l.results.first?.title as Any); check("web at the end", l.results.last?.kind == "Web")
+        press(125); check("down", l.selection == 1); press(126); press(126); check("wraps", l.selection == l.results.count - 1); l.selection = 0
+        press(48); check("tab opens actions", l.inside != nil && l.results.contains { $0.title == "Show in Finder" }); press(53); check("esc goes back", l.inside == nil && l.query == "calculator")
+        press(53); check("esc clears", l.query.isEmpty)
+        var ran = 0
+        let once = LaunchItem(id: "do:test", title: "", icon: .symbol("trash", .red), after: .confirm("Sure?")) { ran += 1 }
+        l.run(once); check("asks first", ran == 0 && l.confirming == "Sure?"); press(53); check("esc takes it back", l.confirming == nil)
+        l.run(once); l.run(once); check("then does it", ran == 1)
+        for (q, id) in [("timer 10", "timer"), ("yt cats", "web:"), ("github.com", "url"), ("5 km", "answer"), ("empty trash", "cmd:trash"), ("left half", "cmd:win.leftHalf"), ("wifi", "settings:"), ("bluetooth settings", "settings:"), ("dark", "cmd:toggleDarkMode"), ("lock", "cmd:lockScreen")] {
+            l.query = q; check("“\(q)”", l.results.first?.id.hasPrefix(id) == true, l.results.first?.id as Any)
+        }
+        if case .confirm = LaunchCatalog.commands().first(where: { $0.id == "cmd:trash" })!.after {} else { check("trash asks", false) }
+        l.query = ""
+    }
+
+    // MARK: Window switcher
+
+    private static func switching() {
+        func w(_ id: Int, _ pid: Int, mini: Bool = false, hidden: Bool = false, far: Bool = false, x: CGFloat = 0) -> SwitchWindow { SwitchWindow(id: CGWindowID(id), pid: pid_t(pid), title: "\(id)", app: "\(pid)", frame: CGRect(x: x, y: 0, width: 100, height: 100), minimized: mini, hidden: hidden, elsewhere: far) }
+        screens { w($0, $1, mini: $2, hidden: $3, far: $4, x: $5) }
+        let l = [w(1, 10), w(2, 20), w(3, 10), w(4, 30), w(5, 20)]
+        var b = SwitchBrain()
+        func at(_ n: Int, _ why: String) { check("switcher: \(why)", b.current.map { Int($0.id) } == n, b.current?.id as Any) }
+        b.open(l, sameApp: false, front: true, steps: 1); at(2, "a tap goes to the last window")
+        b.open(l, sameApp: false, front: false, steps: 1); at(1, "nothing in front: the first")
+        b.open(l, sameApp: false, front: true, steps: 3); at(4, "three quick taps")
+        b.open(l, sameApp: false, front: true, steps: -1); at(5, "shift goes to the end"); b.move(1); at(1, "wraps"); b.move(-1); at(5, "wraps back")
+        b.open(l, sameApp: true, front: true, steps: 1); at(3, "same app"); check("switcher: only that app", b.shown.map(\.id) == [1, 3]); b.toggleSameApp(); at(3, "all again, same window"); check("switcher: all", b.shown.count == 5)
+        b.open(l, sameApp: false, front: true, steps: 1); b.toggleSameApp(); at(2, "narrowed"); check("switcher: narrowed to it", b.shown.map(\.id) == [2, 5]); b.remove([2]); at(5, "closed: the next one"); b.remove([5]); check("switcher: app gone, all again", !b.sameApp && b.shown.map(\.id) == [1, 3, 4])
+        b.select(2); b.remove([1]); at(4, "stays on its window"); b.select(9); at(4, "no such tile"); b.remove([3, 4]); check("switcher: empty", b.current == nil && b.shown.isEmpty); b.move(1)
+        b.open([w(1, 10)], sameApp: false, front: true, steps: 1); at(1, "one window")
+        check("switcher: order", SwitchBrain.order([w(1, 1), w(2, 2, mini: true), w(3, 3), w(4, 4, far: true), w(5, 5)], z: [5, 3, 1], recent: [3, 4]).map(\.id) == [3, 4, 5, 1, 2])
+        for (k, s, want) in [(48, false, .next), (48, true, .back), (50, false, .sameApp), (53, false, .cancel), (36, false, .pick), (13, false, .close), (46, false, .minimize), (4, false, .hide), (12, false, .quit), (126, false, .up), (3, false, .fullScreen), (2, false, .nextScreen), (0, false, .ignore)] as [(Int64, Bool, SwitchBrain.Step)] { check("switcher key \(k)", SwitchBrain.step(key: k, shift: s) == want) }
+        var c = SwitcherConfig(); let mixed = [w(1, 1), w(2, 1, mini: true), w(3, 1, hidden: true), w(4, 1, far: true), w(5, 1, x: 5000)], here = [CGRect(x: 0, y: 0, width: 1000, height: 1000), CGRect(x: 4500, y: 0, width: 1000, height: 1000)]
+        check("switcher: everything", SwitcherController.filter(mixed, c, screens: here, at: 0).count == 5); c.minimized = false; c.hidden = false; c.otherSpaces = false; c.thisScreen = true; check("switcher: only here", SwitcherController.filter(mixed, c, screens: here, at: 0).map(\.id) == [1])
+
+        for n in [1, 4, 12, 40, 120] { for previews in [true, false] {
+            let room = CGSize(width: 1200, height: 700), g = SwitchGrid.make((0..<n).map { [1.6, 0.7, 3, 0.2, 9][$0 % 5] }, previews: previews, within: room)
+            check("switcher grid \(n)", g.rows.flatMap { $0 } == Array(0..<n) && g.size.width <= room.width && (n > 40 || g.size.height <= room.height), g.size)
+        } }
+        let g = SwitchGrid.make(Array(repeating: 1.6, count: 12), previews: true, within: CGSize(width: 1000, height: 700))
+        b.open((1...12).map { w($0, $0) }, sameApp: false, front: true, steps: 0); b.jump(1, centres: g.centres); check("switcher: a row down", b.selection == g.rows[0].count, b.selection); b.jump(-1, centres: g.centres); check("switcher: and up", b.selection == 0); b.jump(-1, centres: g.centres); check("switcher: over the top", g.rows.last!.contains(b.selection))
+
+        // The keys as macOS sends them, through the same door.
+        let s = SwitcherController.shared, tap = KeyTap.shared, store = ConfigStore.shared
+        func press(_ key: Int, _ flags: CGEventFlags, _ type: CGEventType = .keyDown) -> Bool { let e = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(key), keyDown: type != .keyUp)!; e.flags = flags; return type == .flagsChanged ? s.key(type, e) : tap.handle(type, e) }
+        tap.set("switcher") { s.key($0, $1) }
+        check("switcher: Tab alone is left", !press(48, [])); check("switcher: ⌃⌥Tab is left", !press(48, [.maskAlternate, .maskControl])); check("switcher: ⌘Tab is left", !press(48, .maskCommand)); check("switcher: accents still type", !press(50, .maskAlternate))
+        store.config.switcher.enabled = false; check("switcher: off", !press(48, .maskAlternate)); store.config.switcher.enabled = true
+        check("switcher: takes ⌥Tab", press(48, .maskAlternate)); check("switcher: and its way up", press(48, .maskAlternate, .keyUp)); check("switcher: other keys stay in", press(0, .maskAlternate)); s.cancel(); check("switcher: closed", !press(0, []))
+        store.config.switcher.key = .cmdTab; check("switcher: takes ⌘Tab", press(48, .maskCommand)); s.cancel(); check("switcher: takes ⌘`", press(50, .maskCommand)); s.cancel(); store.config.switcher.key = .none; check("switcher: no shortcut", !press(48, .maskCommand)); store.config.switcher = SwitcherConfig()
+        tap.set("switcher", nil)
+        s.showDemo(); RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3)); check("switcher: shows", s.showing && s.panel?.isVisible == true && s.brain.selection == 1); s.act(.cancel); check("switcher: esc", !s.showing && s.panel?.isVisible == false)
+
+        var opened = 0; tap.set("launcher") { LauncherController.takes($0, $1) { opened += 1 } }
+        check("launcher: takes ⌘Space", press(49, .maskCommand)); check("launcher: not ⌥⌘Space", !press(49, [.maskCommand, .maskAlternate])); check("launcher: not Space", !press(49, []))
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)); check("launcher: opens once", opened == 1, opened); tap.set("launcher", nil)
+        for v in LaunchHotKey.choices { check("launcher key \(v.label) kept", (try? JSONDecoder().decode([LaunchHotKey].self, from: JSONEncoder().encode([v]))) == [v]) }
+    }
+
+    private static func screens(_ w: (Int, Int, Bool, Bool, Bool, CGFloat) -> SwitchWindow) {
+        let laptop = CGRect(x: 0, y: 0, width: 1512, height: 982), wide = CGRect(x: 1512, y: -400, width: 3440, height: 1440), tall = CGRect(x: -1080, y: -600, width: 1080, height: 1920), all = [tall, laptop, wide]
+        for (n, f, want) in [("inside", CGRect(x: 100, y: 100, width: 800, height: 600), 1), ("mostly right", CGRect(x: 1400, y: 0, width: 900, height: 600), 2), ("left", CGRect(x: -900, y: 1000, width: 500, height: 300), 0), ("unplugged", CGRect(x: 9000, y: 0, width: 800, height: 600), 2)] { check("screen: \(n)", SwitchScreens.index(f, all) == want, SwitchScreens.index(f, all) as Any) }
+        check("screen: none", SwitchScreens.index(laptop, []) == nil)
+        for a in all { for b in all { for f in [CGRect(x: a.minX, y: a.minY, width: 600, height: 400), CGRect(x: a.maxX - 600, y: a.maxY - 400, width: 600, height: 400), a, a.insetBy(dx: 90, dy: 70), a.offsetBy(dx: 300, dy: 200)] { let m = SwitchScreens.moved(f, from: a, to: b); check("screen: moved inside", b.insetBy(dx: -1, dy: -1).contains(m), m) } } }
+        check("screen: corner stays a corner", SwitchScreens.moved(CGRect(x: 912, y: 582, width: 600, height: 400), from: laptop, to: wide) == CGRect(x: 4352, y: 640, width: 600, height: 400)); check("screen: too big shrinks", SwitchScreens.moved(wide, from: wide, to: laptop) == laptop)
+        var c = SwitcherConfig(); let full = w(1, 1, false, false, true, 0).with { $0.fullScreen = true }, far = w(2, 1, false, false, true, 0)
+        c.otherSpaces = false; check("full screen: listed without other Spaces", SwitcherController.filter([full, far], c).map(\.id) == [1]); c.otherSpaces = true; c.fullScreen = false; check("full screen: left out", SwitcherController.filter([full, far], c).map(\.id) == [2])
+        for p in SwitchPlace.allCases { check("screen place kept", (try? JSONDecoder().decode([SwitchPlace].self, from: JSONEncoder().encode([p]))) == [p]) }
+    }
+
+    /// On real windows: those of a test app with three or more.
+    static func switchLive(_ pid: pid_t) -> Int32 {
+        _ = NSApplication.shared
+        func wait(_ t: Double) { RunLoop.main.run(until: Date(timeIntervalSinceNow: t)) }
+        func find() -> WindowFinder.Found { var f: WindowFinder.Found?; WindowFinder.shared.find { f = $0 }; while f == nil { wait(0.005) }; return f! }
+        let before = NSWorkspace.shared.frontmostApplication
+        func top(_ f: WindowFinder.Found) -> CGWindowID? { f.z.first { id in f.windows.contains { $0.id == id } } }
+        _ = find(); let t = Date(); var f = find(); print(String(format: "found %d windows of %d apps in %.0f ms", f.windows.count, Set(f.windows.map(\.pid)).count, Date().timeIntervalSince(t) * 1000))
+        WindowFinder.shared.lookFurther(); wait(4); f = find(); print("with other Spaces:", f.windows.count, "elsewhere:", f.windows.filter(\.elsewhere).count, "minimised:", f.windows.filter(\.minimized).count, "hidden:", f.windows.filter(\.hidden).count)
+        func mine() -> [SwitchWindow] { f.windows.filter { $0.pid == pid }.sorted { $0.title < $1.title } }
+        let l = mine(); check("live: finds them", l.count == 3, l.map(\.title)); guard l.count == 3 else { return 1 }
+        for w in [l[0], l[2], l[1]] { WindowFinder.focus(w); wait(0.7); f = find(); check("live: brings \(w.title) forward", top(f) == w.id && NSWorkspace.shared.frontmostApplication?.processIdentifier == pid, top(f) as Any) }
+        WindowFinder.minimize(l[0], true); wait(1.2); f = find(); check("live: minimises", mine().first?.minimized == true); WindowFinder.focus(l[0].with { $0.minimized = true }); wait(1.2); f = find(); check("live: brings it back", mine().first?.minimized == false && top(f) == l[0].id)
+        NSRunningApplication(processIdentifier: pid)?.hide(); wait(0.8); f = find(); check("live: hidden", mine().count == 3 && mine().allSatisfy(\.hidden), mine().map(\.hidden)); WindowFinder.focus(mine()[1]); wait(1); f = find(); check("live: shows it again", top(f) == l[1].id)
+        func t2() -> SwitchWindow? { mine().first { $0.id == l[1].id } }
+        WindowFinder.fullScreen(t2()!, true); wait(2.6); f = find(); check("live: full screen", t2()?.fullScreen == true && t2()?.elsewhere == false, t2() as Any)
+        WindowFinder.focus(mine()[0]); wait(2); f = find(); check("live: out to a plain window", top(f) == l[0].id, top(f) as Any); check("live: still lists the full screen one", t2()?.fullScreen == true && t2()?.elsewhere == true, mine().map { ($0.title, $0.fullScreen, $0.elsewhere) })
+        if let w = t2() { WindowFinder.focus(w); wait(2); f = find(); check("live: back into full screen", t2()?.elsewhere == false && f.z.contains(l[1].id)); WindowFinder.fullScreen(t2()!, false); wait(3); f = find(); check("live: leaves full screen", t2()?.fullScreen == false) }
+        WindowFinder.close(l[2]); wait(0.8); f = find(); check("live: closed", mine().map(\.title) == [l[0].title, l[1].title], mine().map(\.title))
+        before?.activate(); print("\(passed) passed, \(failed) failed"); return failed == 0 ? 0 : 1
+    }
+
+    // MARK: Charging
+
+    /// The real controller against a made-up Mac.
+    private static func chargeLoop() {
+        let mac = DemoChargeLimit(), c = ChargeController.shared, s = ConfigStore.shared
+        func wait(_ t: Double) { RunLoop.main.run(until: Date(timeIntervalSinceNow: t)) }
+        PortMonitor.shared.loadDemo()
+        s.config.charge = ChargeConfig()
+        c.every = 0
+        c.start(backend: mac); wait(0.3); check("off: nothing written", mac.log.isEmpty, mac.log)
+        s.config.charge.enabled = true; wait(1.2); check("on: 80", mac.log == [80], mac.log)
+        c.update(); wait(0.6); check("said once", mac.log == [80], mac.log)
+        s.config.charge.limit = 60; wait(1.2); check("60", mac.now.limit == 60)
+        c.chargeFull(); wait(0.8); check("full", mac.now.effective == 100); c.cancelRun(); wait(0.8); check("back", mac.now.effective == 60, mac.log)
+        mac.now = ChargeReading(limit: 90, state: 1); c.update(); wait(0.4); check("System Settings wins", s.config.charge.limit == 90 && s.config.charge.enabled, s.config.charge); wait(0.8)
+        mac.now = ChargeReading(limit: 100, state: 0); c.update(); wait(0.4); check("switched off there", !s.config.charge.enabled); wait(0.8)
+        s.config.charge.limit = 70; s.config.charge.enabled = true; wait(1.2); c.chargeFull(); wait(0.8); c.shutdown(); check("quitting puts it back", mac.now.limit == 70, mac.log)
+        c.cancelRun(); wait(0.8); s.config.charge.enabled = false; wait(1.2); check("off: 100", mac.now.effective == 100, mac.log)
+        let n = mac.log.count; c.update(); wait(0.6); check("then leaves it alone", mac.log.count == n)
+    }
+
+    private static func charging() {
+        var c = ChargeConfig(), b = BatteryInfo(), brain = ChargeBrain()
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "UTC")!
+        let monday = Date(timeIntervalSince1970: 1_798_416_000) // Monday 2026-12-28 00:00 UTC
+        func at(_ h: Double) -> Date { monday.addingTimeInterval(h * 3600) }
+        func t(_ h: Double = 12) -> Int? { brain.target(c, b, now: at(h), calendar: cal) }
+        b.percent = 50; b.external = true; b.charging = true; b.temperature = 25
+
+        check("off touches nothing", t() == nil)
+        c.enabled = true; check("limit", t() == 80)
+        c.limit = 60; check("lower limit", t() == 60); c.limit = 80
+
+        brain.run = .full(since: at(12), plugged: true, fullAt: nil); check("full once", t() == 100)
+        b.percent = 100; check("stays full", t(13) == 100 && t(18) == 100); check("not forever", t(19.5) == 80 && brain.run == nil)
+        brain.run = .full(since: at(12), plugged: true, fullAt: nil); b.percent = 90; _ = t(12); b.external = false; check("unplugged ends it", t(12.5) == 80 && brain.run == nil)
+        brain.run = .full(since: at(12), plugged: false, fullAt: nil); check("waits for the charger", t(13) == 100); b.external = true; _ = t(13.1); b.external = false; check("then ends", t(14) == 80)
+        b.external = true
+
+        b.percent = 70; brain.run = .down(to: 40); check("run down", t() == 40); b.percent = 40; check("arrives", t() == 80 && brain.run == nil)
+
+        c.heat = true; b.percent = 55; b.temperature = 36; check("hot holds", t() == 55 && brain.heldAt == 55)
+        b.percent = 56; b.temperature = 34; check("still warm", t() == 55); b.temperature = 32; check("cool again", t() == 80 && brain.heldAt == nil)
+        b.temperature = 40; b.percent = 80; check("hot at the limit", t() == 80); b.temperature = 25; c.heat = false
+
+        c.fullBy = true; c.fullByMinute = 8 * 60; b.percent = 80
+        check("too early", t(2) == 80); check("in time", t(7.5) == 100 && brain.run != nil)
+        brain.run = nil; check("cancel sticks", t(7.6) == 80)
+        brain = ChargeBrain(); c.fullByDays = [1]; check("other days", t(7.5) == 80)
+        c.fullByDays = [2]; check("next week", ChargeBrain.nextDeadline(c, after: at(9), cal) == at(8 + 24 * 7)); c.fullByDays = []; check("no days", ChargeBrain.nextDeadline(c, after: at(9), cal) == nil)
+
+        let rule = ChargeHelper.rule(user: "me")
+        check("rule", rule == "me ALL=(root) NOPASSWD: /usr/bin/defaults write com.apple.smartcharging.topoffprotection mclLimitValue -int [1-9][0-9], /usr/bin/defaults write com.apple.smartcharging.topoffprotection MCLFeatureState -int 1" && !rule.contains("'"))
+        check("odd limits refused", ChargeHelper.set(5) != nil && ChargeHelper.set(100) != nil)
+    }
+
+    // MARK: Sound
+
+    private static let rate = 48_000.0
+
+    /// How loud a tone comes out, in dB against how it went in.
+    private static func gain(_ hz: Double, _ s: OpaquePointer, level: Float = 0.1) -> Double {
+        let n = 48_000
+        var l = (0..<n).map { level * Float(sin(2 * .pi * hz * Double($0) / rate)) }, r = l
+        for at in stride(from: 0, to: n, by: 480) { l.withUnsafeMutableBufferPointer { a in r.withUnsafeMutableBufferPointer { b in ts_process(s, a.baseAddress! + at, b.baseAddress! + at, 1, 480) } } }
+        let rms = (l[(n / 2)...].reduce(0) { $0 + Double($1 * $1) } / Double(n / 2)).squareRoot()
+        return 20 * log10(max(rms, 1e-9) / (Double(level) / 2.0.squareRoot()))
+    }
+
+    private static func sound() {
+        func strip(_ gains: [Double], _ volume: Float = 1) -> OpaquePointer { let s = ts_make(); let f = Equalizer.filters(gains, rate: rate); ts_set(s, volume, f, Int32(f.count)); return s }
+        func near(_ a: Double, _ b: Double, _ by: Double = 0.4) -> Bool { abs(a - b) < by }
+
+        var s = strip(EQPreset.flat.gains); check("flat is untouched", near(gain(1000, s), 0, 0.01), gain(1000, s)); ts_free(s)
+        s = strip(EQPreset.flat.gains, 0.5); check("half", near(gain(1000, s), -6.02, 0.05)); ts_set(s, 0, nil, 0); _ = gain(1000, s); check("mute", gain(1000, s) < -90, gain(1000, s)); ts_free(s)
+        for (i, hz) in Equalizer.bands.enumerated() {
+            for db in [6.0, -12] {
+                var g = EQPreset.flat.gains; g[i] = db
+                s = strip(g)
+                let want = Equalizer.response(Equalizer.filters(g, rate: rate), at: hz, rate: rate), got = gain(hz, s)
+                check("band \(Int(hz)) \(db)", near(got, want) && want * db > 0 && abs(want) > abs(db) * 0.45 && abs(want) <= abs(db) + 0.5, "got \(got), curve \(want)")
+                ts_free(s)
+            }
+        }
+        for p in EQPreset.allCases {
+            s = strip(p.gains)
+            for hz in [40.0, 300, 3000, 12_000] { let want = Equalizer.response(Equalizer.filters(p.gains, rate: rate), at: hz, rate: rate); check("\(p.rawValue) at \(Int(hz))", near(gain(hz, s), want), gain(hz, s)) }
+            ts_free(s)
+            let f = Equalizer.filters(p.gains, rate: rate), top = stride(from: 30.0, to: 18_000, by: 50).map { Equalizer.response(f, at: $0, rate: rate) }.max()!
+            check("\(p.rawValue) headroom", top + 20 * log10(Equalizer.headroom(f, rate: rate)) < 3.2)
+        }
+        // Loud and boosted: turned down, never past full scale.
+        s = strip(EQPreset.bass.gains, 3); var l = (0..<48_000).map { Float(sin(2 * .pi * 60 * Double($0) / rate)) }, r = l
+        l.withUnsafeMutableBufferPointer { a in r.withUnsafeMutableBufferPointer { b in ts_process(s, a.baseAddress!, b.baseAddress!, 1, 48_000) } }
+        check("never clips", l.allSatisfy { abs($0) <= 0.981 } && l.contains { abs($0) > 0.9 }, l.map { abs($0) }.max()!); check("meter", ts_peak(s) > 0.9 && ts_peak(s) == 0)
+        var bad: [Float] = [.nan, .infinity, 0.5, 0.5], bad2 = bad; ts_process(s, &bad, &bad2, 1, 4); check("bad samples", bad.allSatisfy(\.isFinite) && gain(1000, s).isFinite); ts_free(s)
+
+        // The way CoreAudio calls: the tap's stereo after a microphone, out to a device of more channels.
+        s = strip(EQPreset.flat.gains, 0.5)
+        let n = 700
+        let input = AudioBufferList.allocate(maximumBuffers: 2), output = AudioBufferList.allocate(maximumBuffers: 1)
+        let mic = UnsafeMutablePointer<Float>.allocate(capacity: n), tap = UnsafeMutablePointer<Float>.allocate(capacity: n * 2), out = UnsafeMutablePointer<Float>.allocate(capacity: n * 4)
+        for i in 0..<n { mic[i] = 0.9; tap[i * 2] = 0.4; tap[i * 2 + 1] = -0.2 }; for i in 0..<n * 4 { out[i] = 7 }
+        input[0] = AudioBuffer(mNumberChannels: 1, mDataByteSize: UInt32(n * 4), mData: mic); input[1] = AudioBuffer(mNumberChannels: 2, mDataByteSize: UInt32(n * 8), mData: tap)
+        output[0] = AudioBuffer(mNumberChannels: 4, mDataByteSize: UInt32(n * 16), mData: out)
+        var t = AudioTimeStamp()
+        _ = ts_io(0, &t, input.unsafePointer, &t, output.unsafeMutablePointer, &t, UnsafeMutableRawPointer(s))
+        check("io", (0..<n).allSatisfy { abs(out[$0 * 4] - 0.2) < 1e-4 && abs(out[$0 * 4 + 1] + 0.1) < 1e-4 && out[$0 * 4 + 2] == 0 && out[$0 * 4 + 3] == 0 }, (out[0], out[1], out[2]))
+        ts_free(s)
+
+        // Which apps need a strip of their own
+        var c = MixerConfig(); c.gains = EQPreset.bass.gains
+        check("untouched app", !c.needsStrip(AppSound())); check("quieter app", c.needsStrip(AppSound(volume: 0.5)))
+        check("no equaliser, equaliser off", !c.needsStrip(AppSound(eq: "flat"))); c.eqOn = true; check("no equaliser, equaliser on", c.needsStrip(AppSound(eq: "flat")))
+        check("app keeps the Mac's curve", c.gains(for: AppSound(volume: 0.5)) == EQPreset.bass.gains)
+    }
+}

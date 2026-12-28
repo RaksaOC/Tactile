@@ -54,6 +54,8 @@ struct ToolPick: Identifiable {
     static let all: [ToolPick] = [
         ToolPick(id: "pad", title: "Control Pad", detail: "Hold Right ⌥: the trackpad becomes buttons", symbol: "hand.tap.fill", tint: Dawn.tangerine, recommended: true,
                  get: { $0.enabled }, set: { $0.enabled = $1 }),
+        ToolPick(id: "launcher", title: "Launcher", detail: "One box for apps, files, sums and commands", symbol: "text.magnifyingglass", tint: Dawn.tangerine, recommended: true,
+                 get: { $0.launcher.enabled }, set: { $0.launcher.enabled = $1 }),
         ToolPick(id: "windows", title: "Window Snapping", detail: "Drag to the top for layouts, ⌃⌥ + arrows", symbol: "rectangle.split.2x2.fill", tint: Dawn.sky, recommended: true,
                  get: { $0.windows.snapLayouts && $0.windows.shortcuts }, set: { $0.windows.snapLayouts = $1; $0.windows.edgeSnap = $1; $0.windows.shortcuts = $1 }),
         ToolPick(id: "clip", title: "Clipboard History", detail: "Text, images and files. ⇧⌘V to paste any of them", symbol: "doc.on.clipboard.fill", tint: Dawn.tangerine, recommended: true,
@@ -72,10 +74,8 @@ struct ToolPick: Identifiable {
                  get: { $0.slap.enabled }, set: { $0.slap.enabled = $1 }),
         ToolPick(id: "lid", title: "Closed-Lid Mode", detail: "Lid shut on an external display, no charger", symbol: "cup.and.saucer.fill", tint: Dawn.amber, recommended: false,
                  get: { $0.awake.closedLid }, set: { $0.awake.closedLid = $1 }),
-        ToolPick(id: "knock", title: "Knock Codes", detail: "Knock a rhythm on the palm rest to run an action", symbol: "hand.point.up.left.fill", tint: Dawn.steel, recommended: false,
-                 get: { $0.knock.enabled }, set: { $0.knock.enabled = $1 }),
-        ToolPick(id: "hider", title: "Tidy Menu Bar", detail: "Tuck menu bar icons away behind an arrow", symbol: "menubar.arrow.up.rectangle", tint: Dawn.ink, recommended: false,
-                 get: { $0.menuBar.hiderEnabled }, set: { $0.menuBar.hiderEnabled = $1 }),
+        ToolPick(id: "charge", title: "Charge Limit", detail: "Stops at 80% so the battery lasts longer", symbol: "battery.75percent", tint: Dawn.amber, recommended: false,
+                 get: { $0.charge.enabled }, set: { $0.charge.enabled = $1 }),
     ]
 }
 

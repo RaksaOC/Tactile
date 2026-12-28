@@ -4,8 +4,8 @@ set -euo pipefail
 cd "${0:A:h}/.."
 
 APP=build/Tactile.app
-VERSION="${TACTILE_VERSION:-1.1.0}"
-BUILD="${TACTILE_BUILD:-3}"
+VERSION="${TACTILE_VERSION:-1.3.0}"
+BUILD="${TACTILE_BUILD:-4}"
 IDENTITY="${HOLDPAD_SIGN_IDENTITY:-$(security find-identity -v -p codesigning | awk -F'"' '/Apple Development/{print $2; exit}')}"
 
 # TACTILE_CONFIG=debug builds much faster while working on it.
@@ -45,12 +45,12 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>NSHighResolutionCapable</key><true/>
   <key>NSCameraUsageDescription</key><string>The camera powers the notch mirror, presence detection, hand gestures, posture reminders and theft-alarm photos. Frames are analysed on this Mac and never stored, except alarm photos.</string>
   <key>NSMicrophoneUsageDescription</key><string>Tactile listens for claps and whistles and shows a noise meter. Audio is analysed live and never recorded.</string>
-  <key>NSAudioCaptureUsageDescription</key><string>Tactile turns what your Mac is playing into the notch visualizer and keyboard light pulse.</string>
+  <key>NSAudioCaptureUsageDescription</key><string>Tactile changes the volume and equaliser of your apps, and turns what is playing into the notch visualizer. Nothing is recorded.</string>
   <key>NSBluetoothAlwaysUsageDescription</key><string>Tactile shows your Bluetooth devices and their battery levels, and can lock the Mac when a device walks away.</string>
   <key>NSLocationUsageDescription</key><string>macOS only shares the Wi-Fi network name with apps that have Location access. Tactile uses it for network-based actions.</string>
   <key>NSLocationWhenInUseUsageDescription</key><string>macOS only shares the Wi-Fi network name with apps that have Location access. Tactile uses it for network-based actions.</string>
   <key>NSCalendarsFullAccessUsageDescription</key><string>The notch shows your upcoming events.</string>
-  <key>NSAppleEventsUsageDescription</key><string>Tactile reads what is playing in Music and Spotify to show it in the notch, and switches Dark Mode with the room's light.</string>
+  <key>NSAppleEventsUsageDescription</key><string>Tactile reads what is playing in Music and Spotify to show it in the notch, switches Dark Mode with the room's light, and restarts, logs out or empties the Trash when you ask the launcher to.</string>
 </dict></plist>
 PLIST
 

@@ -119,6 +119,7 @@ enum ActionKind: String, Codable, CaseIterable, Identifiable {
     case hapticTime, armAlarm, toggleDarkMode, focusTimer
     case toggleAwake, toggleClosedLid
     case navigateBack, navigateForward
+    case launcher, chargeFull, switcher
 
     var id: String { rawValue }
 
@@ -154,6 +155,9 @@ enum ActionKind: String, Codable, CaseIterable, Identifiable {
         case .toggleClosedLid: return "Closed-Lid Mode On / Off"
         case .navigateBack: return "Back (⌘[)"
         case .navigateForward: return "Forward (⌘])"
+        case .launcher: return "Open Launcher"
+        case .chargeFull: return "Charge to 100% Once"
+        case .switcher: return "Switcher"
         }
     }
 
@@ -189,6 +193,9 @@ enum ActionKind: String, Codable, CaseIterable, Identifiable {
         case .toggleClosedLid: return "laptopcomputer.and.arrow.down"
         case .navigateBack: return "chevron.backward"
         case .navigateForward: return "chevron.forward"
+        case .launcher: return "text.magnifyingglass"
+        case .chargeFull: return "bolt.fill"
+        case .switcher: return "macwindow.on.rectangle"
         }
     }
 
@@ -551,6 +558,10 @@ struct Config: Codable, Equatable {
     var gestures = GestureHapticsConfig()
     var windows = WindowsConfig()
     var widgetLook = WidgetLook.ink
+    var charge = ChargeConfig()
+    var mixer = MixerConfig()
+    var launcher = LauncherConfig()
+    var switcher = SwitcherConfig()
 
     static let defaultButtons: [PadAction] = [
         PadAction(.playPause), PadAction(.missionControl), PadAction(.screenshot),
@@ -604,6 +615,8 @@ struct Config: Codable, Equatable {
 
 final class ConfigStore: ObservableObject {
     static let shared = ConfigStore()
+    /// Pictures and tests use made-up settings, which stay out of the files.
+    static let pretend = CommandLine.arguments.contains("--screenshots") || CommandLine.arguments.contains("--featuretest")
 
     @Published var config: Config {
         didSet {
@@ -664,6 +677,7 @@ final class ConfigStore: ObservableObject {
     }
 
     func save() {
+        guard !Self.pretend else { return }
         let enc = JSONEncoder()
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
         if let data = try? enc.encode(config) {

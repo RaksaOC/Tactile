@@ -4,12 +4,14 @@ import SwiftUI
 
 /// Feature widgets: one menu bar item per Tactile feature, each with its own quick controls.
 enum MenuWidget: String, Codable, CaseIterable, Identifiable {
-    case storage, controlPad, windows, clipboard, awake, hinge, slap, notch
+    case storage, charge, mixer, controlPad, windows, clipboard, awake, hinge, slap, notch
     var id: String { rawValue }
 
     var label: String {
         switch self {
         case .storage: return "Storage"
+        case .charge: return "Charging"
+        case .mixer: return "Sound Mixer"
         case .controlPad: return "Control Pad"
         case .windows: return "Window Layouts"
         case .clipboard: return "Clipboard"
@@ -23,6 +25,8 @@ enum MenuWidget: String, Codable, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .storage: return "internaldrive"
+        case .charge: return "battery.75percent"
+        case .mixer: return "slider.vertical.3"
         case .controlPad: return "hand.tap"
         case .windows: return "rectangle.split.2x2"
         case .clipboard: return "doc.on.clipboard"
@@ -36,6 +40,8 @@ enum MenuWidget: String, Codable, CaseIterable, Identifiable {
     var blurb: String {
         switch self {
         case .storage: return "Free space, what fills it, and piles to clean"
+        case .charge: return "The battery and its charge limit"
+        case .mixer: return "A volume slider for every app"
         case .controlPad: return "Turn the control pad on or off"
         case .windows: return "Snap the front window into a layout"
         case .clipboard: return "Open clipboard history in one click"
@@ -63,6 +69,7 @@ final class WidgetsController: NSObject, NSMenuDelegate {
             DispatchQueue.main.async { self?.refresh() }
         }.store(in: &cancellables)
         StorageLab.shared.$free.removeDuplicates().receive(on: RunLoop.main).sink { [weak self] _ in self?.refresh(only: .storage) }.store(in: &cancellables)
+        PortMonitor.shared.$battery.map(\.percent).removeDuplicates().receive(on: RunLoop.main).sink { [weak self] _ in self?.refresh(only: .charge) }.store(in: &cancellables)
         HingeController.shared.model.$angle
             .map { ($0 / 2).rounded() * 2 }.removeDuplicates()
             .throttle(for: .milliseconds(250), scheduler: RunLoop.main, latest: true)
@@ -108,6 +115,7 @@ final class WidgetsController: NSObject, NSMenuDelegate {
                 symbol = a.engaged || a.session != nil ? "cup.and.saucer.fill" : "cup.and.saucer"
                 if c.awake.closedLid { symbol = "laptopcomputer.and.arrow.down" }
             case .storage: title = " " + Bytes.text(StorageLab.shared.free)
+            case .charge: dim = !c.charge.enabled; title = " \(PortMonitor.shared.battery.percent)%"
             case .hinge:
                 let angle = HingeController.shared.model.angle
                 title = angle > 0 ? String(format: " %.0f°", angle) : ""
@@ -150,6 +158,8 @@ final class WidgetsController: NSObject, NSMenuDelegate {
             switch MenuWidget(rawValue: item.representedObject as? String ?? "") {
             case .controlPad: return .controlPad
             case .storage: return .storage
+            case .charge: return .charge
+            case .mixer: return .mixer
             case .windows: return .windows
             case .awake: return .awake
             case .hinge: return .hinge
@@ -174,6 +184,8 @@ struct WidgetMenuView: View {
             Label(widget.label, systemImage: widget.symbol).font(.headline)
             switch widget {
             case .storage: StorageMenu(dismiss: dismiss)
+            case .charge: ChargeMenu(store: store)
+            case .mixer: MixerMenu(store: store)
             case .controlPad:
                 Toggle("Control pad", isOn: $store.config.enabled)
                 Text("Hold \(store.config.trigger.label) and touch the trackpad to bring it up.").font(.caption).foregroundStyle(.secondary)

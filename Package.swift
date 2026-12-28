@@ -6,6 +6,7 @@ let package = Package(
     platforms: [.macOS(.v14)],
     targets: [
         .target(name: "CMultitouch", path: "Sources/CMultitouch"),
+        .target(name: "CSound", path: "Sources/CSound"), // the mixer's audio thread
         .target(name: "TactileKit", path: "Sources/TactileKit"),
         // The Mac widgets: an app extension, so it starts in NSExtensionMain. build.sh wraps it in an .appex.
         .executableTarget(
@@ -17,7 +18,7 @@ let package = Package(
         ),
         .executableTarget(
             name: "Tactile",
-            dependencies: ["CMultitouch", "TactileKit"],
+            dependencies: ["CMultitouch", "CSound", "TactileKit"],
             path: "Sources/Tactile",
             linkerSettings: [
                 .linkedFramework("AppKit"),

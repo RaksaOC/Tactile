@@ -10,9 +10,9 @@ import SwiftUI
 enum Page: String, CaseIterable, Identifiable, Hashable {
     case overview
     case controlPad, notch, slap, knock, hinge
-    case storage, windows, mouse, clipboard, menuBar, widgets, awake, tweaks
+    case launcher, storage, windows, switcher, mixer, mouse, clipboard, menuBar, widgets, awake, tweaks
     case motion, light, force, sound, camera, haptics
-    case ports, power, bluetooth, network, disks
+    case charge, ports, power, bluetooth, network, disks
     case general
 
     var id: String { rawValue }
@@ -21,6 +21,10 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .overview: return "Overview"
         case .controlPad: return "Control Pad"
+        case .launcher: return "Launcher"
+        case .mixer: return "Mixer & Equaliser"
+        case .switcher: return "Switcher"
+        case .charge: return "Charging"
         case .mouse: return "Mouse & Scroll"
         case .clipboard: return "Clipboard"
         case .menuBar: return "Menu Bar"
@@ -52,6 +56,10 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .overview: return "square.grid.2x2.fill"
         case .controlPad: return "rectangle.and.hand.point.up.left.fill"
+        case .launcher: return "text.magnifyingglass"
+        case .mixer: return "slider.vertical.3"
+        case .switcher: return "macwindow.on.rectangle"
+        case .charge: return "battery.75percent"
         case .mouse: return "computermouse.fill"
         case .clipboard: return "doc.on.clipboard.fill"
         case .menuBar: return "menubar.rectangle"
@@ -81,10 +89,10 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
 
     var tint: Color {
         switch self {
-        case .controlPad, .clipboard, .sound, .storage: return Dawn.tangerine
+        case .controlPad, .clipboard, .sound, .storage, .launcher: return Dawn.tangerine
         case .slap, .tweaks, .motion: return Dawn.red
-        case .overview, .knock, .awake, .light, .power, .widgets: return Dawn.amber
-        case .hinge, .windows, .camera, .ports, .bluetooth, .network: return Dawn.sky
+        case .overview, .knock, .awake, .light, .power, .widgets, .charge, .switcher: return Dawn.amber
+        case .hinge, .windows, .camera, .ports, .bluetooth, .network, .mixer: return Dawn.sky
         case .notch, .menuBar, .haptics, .disks: return Dawn.ink
         case .mouse, .force, .general: return Dawn.steel
         }
@@ -106,9 +114,9 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
     static let sections: [(String, [Page])] = [
         ("", [.overview]),
         ("Tools", [.controlPad, .notch, .slap, .knock, .hinge]),
-        ("Utilities", [.storage, .windows, .mouse, .clipboard, .menuBar, .widgets, .awake, .tweaks]),
+        ("Utilities", [.launcher, .switcher, .storage, .windows, .mixer, .clipboard, .mouse, .menuBar, .widgets, .awake, .tweaks]),
         ("Sensors", [.motion, .light, .force, .sound, .camera, .haptics]),
-        ("Hardware", [.ports, .power, .bluetooth, .network, .disks]),
+        ("Hardware", [.charge, .ports, .power, .bluetooth, .network, .disks]),
         ("", [.general]),
     ]
 }
@@ -191,6 +199,10 @@ struct MainView: View {
                 switch model.page ?? .overview {
                 case .overview: OverviewPage(go: { model.page = $0 })
                 case .controlPad: ControlPadPage(store: store)
+                case .launcher: LauncherPage(store: store)
+                case .mixer: MixerPage(store: store)
+                case .switcher: SwitcherPage(store: store)
+                case .charge: ChargePage(store: store)
                 case .mouse: MousePage(store: store)
                 case .clipboard: ClipboardPage(store: store)
                 case .menuBar: MenuBarPage(store: store)

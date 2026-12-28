@@ -89,7 +89,7 @@ final class PortMonitor: ObservableObject {
     func loadDemo() {
         demo = true
         var b = BatteryInfo()
-        b.percent = 73; b.charging = true; b.external = true; b.voltage = 12.6; b.amperage = 3.1; b.cycles = 921; b.health = 74
+        b.percent = 73; b.charging = true; b.external = true; b.voltage = 12.6; b.amperage = 3.1; b.cycles = 921; b.health = 74; b.temperature = 31
         b.adapterWatts = 140; b.adapterVolts = 28; b.adapterAmps = 5; b.adapterName = "Apple 140W USB-C Power Adapter"; b.inputWatts = 61.4
         battery = b
         ports = [

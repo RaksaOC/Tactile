@@ -309,6 +309,9 @@ enum ActionRunner {
         case .toggleClosedLid: ConfigStore.shared.config.awake.closedLid.toggle()
         case .navigateBack: KeySender.press(33, flags: .maskCommand)
         case .navigateForward: KeySender.press(30, flags: .maskCommand)
+        case .launcher: LauncherController.shared.toggle()
+        case .chargeFull: ChargeController.shared.chargeFull()
+        case .switcher: SwitcherController.shared.toggle()
         }
     }
 

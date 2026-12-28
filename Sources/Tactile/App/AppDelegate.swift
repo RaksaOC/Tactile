@@ -85,6 +85,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         AwakeController.shared.shutdown()
         MouseController.shared.shutdown()
         ClipboardHistory.shared.saveNow()
+        MixerController.shared.shutdown()
+        ChargeController.shared.shutdown()
     }
 
     // MARK: Hardware features
@@ -120,6 +122,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         GestureHaptics.shared.start()
         WindowManager.shared.start()
         StorageLab.shared.start()
+        ChargeController.shared.start()
+        MixerController.shared.start()
+        LauncherController.shared.start()
+        SwitcherController.shared.start()
         WidgetsController.shared.start()
         WidgetFeed.shared.start()
         AwakeController.shared.$engaged.combineLatest(AwakeController.shared.$session.map { $0 != nil })
@@ -322,6 +328,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             sleep.target = self
             menu.addItem(sleep)
         }
+        if ChargeController.shared.supported, c.charge.enabled {
+            let full = NSMenuItem(title: "Charge to 100% Once", action: #selector(toggleChargeFull), keyEquivalent: "")
+            full.state = ChargeController.shared.brain.run == nil ? .off : .on
+            if case .down(let to) = ChargeController.shared.brain.run { full.title = "Stop Running Down to \(to)%" }
+            full.target = self
+            menu.addItem(full)
+        }
+        if c.launcher.enabled {
+            let launch = NSMenuItem(title: "Launcher" + ([.auto, .none].contains(c.launcher.hotKey) ? "" : " (\(c.launcher.hotKey.label))"), action: #selector(openLauncher), keyEquivalent: "")
+            launch.target = self
+            menu.addItem(launch)
+        }
         if c.clipboard.enabled {
             let clip = NSMenuItem(title: "Clipboard", action: nil, keyEquivalent: "")
             let clipMenu = NSMenu()
@@ -389,6 +407,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if item.tag < 0 { AwakeController.shared.stopSession() } else { AwakeController.shared.startSession(minutes: item.tag == 0 ? nil : item.tag) }
     }
     @objc private func sleepNow() { AwakeController.shared.sleepNow() }
+    @objc private func toggleChargeFull() { let c = ChargeController.shared; c.brain.run == nil ? c.chargeFull() : c.cancelRun() }
+    @objc private func openLauncher() { DispatchQueue.main.async { LauncherController.shared.show() } }
     @objc private func openClipboard() { DispatchQueue.main.async { ClipboardPanel.shared.show() } }
     @objc private func copyClip(_ item: NSMenuItem) {
         guard let id = item.representedObject as? String, let clip = ClipboardHistory.shared.items.first(where: { $0.id.uuidString == id }) else { return }
