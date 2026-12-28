@@ -8,7 +8,9 @@ A menu-bar app that turns a MacBook's trackpad, hinge, sensors, notch and menu b
 
 **[Website](https://tactile.chanraksa.com)** · **[Download the latest DMG](https://github.com/RaksaOC/Tactile/releases/latest)** · Apple Silicon MacBook · macOS 14+
 
-![Overview: every sensor, live](docs/images/overview.png)
+![Dashboard: how the Mac is doing, and a switch for every feature](docs/images/overview.png)
+
+The **Dashboard** shows how the Mac is doing, and has a switch for every feature. **All off** turns everything off at once and remembers what was on. Press ⌘F to search the sidebar: it finds pages and the settings on them.
 
 ### Launcher
 One box for everything: press ⌥Space (or ⌘Space, your choice) and type.
@@ -35,6 +37,8 @@ Hold ⌥ and press Tab (or ⌘Tab, your choice): every window, the last used fir
 ### Charging
 Drag the marker on the battery and charging stops there. macOS itself keeps the limit, so it holds while the Mac sleeps and when Tactile is closed. **Charge to 100% once** for a trip, be full by a set time on the days you choose, run down to a level while plugged in, or pause while the battery is hot. Needs macOS 26.4 or later; limits below 80% need macOS 27 and your password once.
 
+**Low battery**: at 10%, or wherever you set it, a heart breaks in the notch and stays there until you plug in. Pick another picture, your own words, a sound, and how often it reminds you.
+
 ![Charging](docs/images/charge.png)
 
 ### Mixer and equaliser
@@ -43,9 +47,8 @@ A volume slider for every app that plays sound, up to 150%, with its own equalis
 ![Mixer and equaliser](docs/images/mixer.png)
 
 ### Alive
-Panels don't just appear, they arrive. Pick one of seven effects and everything Tactile shows on screen follows it: **Mist**, **Fold**, **Thread**, **Ribbon**, **Droplet**, **Stardust** and **Symbiote**. Set how strong and how fast, or turn it off.
+Panels don't just appear, they arrive. Pick one of seven effects and everything Tactile shows on screen follows it: **Mist**, **Fold**, **Thread**, **Ribbon**, **Droplet**, **Stardust** and **Symbiote**. Set how strong and how fast, or turn it off, on the Look page.
 
-![The Alive page](docs/images/alive.png)
 ![Droplet](docs/images/alive-droplet.png)
 ![Stardust](docs/images/alive-stardust.png)
 ![Ribbon](docs/images/alive-ribbon.png)
@@ -168,7 +171,7 @@ Live activities in the closed notch:
 | Alive | Seven ways for panels to arrive and leave, with strength and speed |
 | Live Wallpaper | Moving scenes behind the desktop icons, one per screen if you like, changing by themselves if you want |
 | Ring Light | Light from the edges of the screen, for calls and dark rooms |
-| Look | Colours, shape, corners, brightness, contrast and lettering of Tactile |
+| Look | Colours, shape, corners, brightness, contrast and lettering of Tactile, and Alive |
 
 ## Sensors
 | Page | Hardware | Features |
@@ -183,7 +186,7 @@ Live activities in the closed notch:
 ## Hardware
 | Page | Features |
 |---|---|
-| Charging | Charge limit from 20 to 100%, full once, full by a set time, run down, heat pause, menu bar battery |
+| Charging | Low battery alert in the notch, charge limit from 20 to 100%, full once, full by a set time, run down, heat pause, menu bar battery |
 | Ports & Cables | Top-down port visualizer, cable inspector (lanes, active/optical, orientation), live transfer per external drive |
 | Power & Thermals | Charger checker, battery + power history charts, SoC/battery/SSD temperatures, fan speeds, heat alerts |
 | Stats | Processor per core, memory, graphics, network, disk, heat, and the apps using them |

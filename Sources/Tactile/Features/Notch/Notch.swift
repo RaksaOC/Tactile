@@ -15,10 +15,12 @@ enum Activity: Equatable {
     case port(String, String, String, Bool)
     case device(String, String, [DeviceBattery], Bool)
     case agent(AgentRun, AgentState)
+    /// The charge, the minutes left, and whether the charger just came to the rescue.
+    case low(Int, Int, Bool)
 
     var isTall: Bool {
         switch self {
-        case .slap, .toast, .port, .device, .agent: return true
+        case .slap, .toast, .port, .device, .agent, .low: return true
         default: return false
         }
     }
@@ -89,7 +91,10 @@ final class NotchModel: ObservableObject {
             case .hud: s = CGSize(width: n.width + 2 * 84, height: n.height)
             case .charging: s = CGSize(width: n.width + 2 * 74, height: n.height)
             case .slap, .toast, .port, .device, .agent: s = CGSize(width: max(n.width + 2 * 90, 340), height: n.height + 38)
+            case .low: s = CGSize(width: max(n.width + 2 * 90, 350), height: n.height + 58)
             }
+        } else if LowBattery.shared.standing {
+            s = CGSize(width: n.width + 2 * 58, height: n.height)
         } else if agentsVisible {
             s = CGSize(width: n.width + 2 * Self.agentWing, height: n.height)
         } else if musicVisible {
@@ -171,6 +176,9 @@ final class NotchController {
         guard config.virtualNotchOnOtherScreens, let s = NSScreen.main else { return nil }
         return (s, false)
     }
+
+    /// There is a notch on a screen to show something in.
+    var showing: Bool { config.enabled && panel?.isVisible == true }
 
     func layout() {
         guard config.enabled, let (screen, real) = targetScreen() else { panel?.orderOut(nil); return }
@@ -316,6 +324,10 @@ final class NotchController {
             model.show(.port(symbol, title, detail, connected), for: 3.2)
         case let .device(symbol, name, batteries, connected):
             model.show(.device(symbol, name, batteries, connected), for: connected ? 3.5 : 2.2)
+        case let .lowBattery(percent, minutes, saved):
+            // behind an open notch nobody would see it: it waits
+            guard model.state == .closed else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.handle(e) }; return }
+            model.show(.low(percent, minutes, saved), for: saved ? 3 : 7)
         }
     }
 }
@@ -373,6 +385,7 @@ struct NotchRootView: View {
     @ObservedObject private var disks = DiskMonitor.shared
     @ObservedObject private var store = ConfigStore.shared
     @ObservedObject private var agents = AgentWatch.shared
+    @ObservedObject private var low = LowBattery.shared
     @Namespace private var ns
 
     var body: some View {
@@ -427,6 +440,7 @@ struct NotchRootView: View {
         .animation(.spring(response: 0.45, dampingFraction: 0.8), value: player.isPlaying)
         .animation(.spring(response: 0.45, dampingFraction: 0.8), value: agents.busy.map(\.id))
         .animation(.spring(response: 0.45, dampingFraction: 0.8), value: timer.running)
+        .animation(.spring(response: 0.45, dampingFraction: 0.8), value: low.standing)
         .animation(.spring(response: 0.45, dampingFraction: 0.8), value: metronome.running)
         .animation(.spring(response: 0.45, dampingFraction: 0.8), value: alarm.state)
         .animation(.easeOut(duration: 0.12), value: disks.reading || disks.writing)
@@ -444,6 +458,14 @@ struct NotchRootView: View {
             ActivityView(activity: a, notch: model.notchSize)
                 .transition(.blurReplace)
                 .id(activityID(a))
+        } else if low.standing {
+            // stands still: moving would use the last of the battery
+            Wings(notch: model.notchSize, wing: 58) {
+                LowBatteryPicture(look: store.config.charge.low.look, moves: false).frame(width: 21, height: 21)
+            } right: {
+                Text("\(low.percent)%").font(.system(size: 12, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(Color.lowRed)
+            }
+            .transition(.blurReplace)
         } else if model.agentsVisible {
             AgentWings(notch: model.notchSize, wing: NotchModel.agentWing, art: model.musicVisible ? AnyView(Artwork(image: player.artwork, size: model.notchSize.height - 10, radius: 6)) : nil)
                 .transition(.blurReplace)
@@ -505,6 +527,7 @@ struct NotchRootView: View {
         case .port(_, let t, _, _): return "port-\(t)"
         case .device(_, let n, _, let c): return "device-\(n)-\(c)"
         case .agent(let r, let s): return "agent-\(r.id)-\(s.rawValue)"
+        case .low(_, _, let saved): return "low-\(saved)"
         }
     }
 }
@@ -592,6 +615,8 @@ private struct ActivityView: View {
             tall(icon: symbol, tint: connected ? .green : .gray, title: title, detail: detail, meter: nil)
         case let .agent(run, state):
             VStack(spacing: 0) { Color.clear.frame(height: notch.height); AgentNotice(run: run, state: state).frame(maxHeight: .infinity) }
+        case let .low(percent, minutes, saved):
+            VStack(spacing: 0) { Color.clear.frame(height: notch.height); LowBatteryCard(percent: percent, minutes: minutes, saved: saved).frame(maxHeight: .infinity).padding(.bottom, 6) }
         case let .device(symbol, name, batteries, connected):
             VStack(spacing: 0) {
                 Wings(notch: notch, wing: 60) {

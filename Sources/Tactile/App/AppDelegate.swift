@@ -128,6 +128,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         WindowManager.shared.start()
         StorageLab.shared.start()
         ChargeController.shared.start()
+        LowBattery.shared.start()
         MixerController.shared.start()
         LauncherController.shared.start()
         SwitcherController.shared.start()

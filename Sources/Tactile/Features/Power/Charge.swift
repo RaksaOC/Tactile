@@ -16,6 +16,8 @@ struct ChargeConfig: Codable, Equatable {
     var fullByMinute = 8 * 60
     var fullByDays = [2, 3, 4, 5, 6]
     var announce = true
+    /// The alert when the battery is nearly empty.
+    var low = LowBatteryConfig()
 }
 
 // MARK: - macOS's own charge limit
@@ -448,6 +450,7 @@ struct ChargePage: View {
             }
             .padding(.horizontal, 10).padding(.vertical, 4)
         } content: {
+            LowBatterySection(store: store)
             if ChargeHelper.supported || charge.exact {
                 Section {
                     LabeledContent {

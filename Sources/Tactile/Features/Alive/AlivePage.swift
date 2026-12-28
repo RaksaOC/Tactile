@@ -45,7 +45,7 @@ struct AliveSample: View {
 }
 
 /// Comes and goes for as long as somebody points at it.
-private struct AliveLoop: NSViewRepresentable {
+struct AliveLoop: NSViewRepresentable {
     let style: AliveStyle, config: AliveConfig
     final class Stage: NSView {
         private let panel = CALayer(); private var view: AliveView?, style: AliveStyle?, config = AliveConfig(), later: DispatchWorkItem?
@@ -69,27 +69,25 @@ private struct AliveLoop: NSViewRepresentable {
     static func dismantleNSView(_ v: Stage, coordinator: ()) { v.stop() }
 }
 
-struct AlivePage: View {
+/// How panels arrive and leave, on the Look page.
+struct AliveSection: View {
     @ObservedObject var store: ConfigStore
     @State private var hover: AliveStyle?
 
     var body: some View {
         let c = store.config.alive
-        PageForm {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: 4), spacing: 18) {
+        Section {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 4), spacing: 14) {
                 tile(nil)
                 ForEach(AliveStyle.allCases) { tile($0) }
             }
-            .padding(6)
-        } content: {
+            .padding(.vertical, 6)
             if c.enabled {
-                Section {
-                    Picker("Strength", selection: $store.config.alive.strength) { ForEach(AliveConfig.Strength.allCases) { Text($0.rawValue.capitalized).tag($0) } }.pickerStyle(.segmented)
-                    Picker("Speed", selection: $store.config.alive.speed) { ForEach(AliveConfig.Speed.allCases) { Text($0.rawValue.capitalized).tag($0) } }.pickerStyle(.segmented)
-                    Button("Show me") { Alive.shared.demo() }.disabled(!Alive.possible)
-                } footer: { if !Alive.possible { Footnote("Resting while Reduce Motion is on.") } }
+                Picker("Strength", selection: $store.config.alive.strength) { ForEach(AliveConfig.Strength.allCases) { Text($0.rawValue.capitalized).tag($0) } }.pickerStyle(.segmented)
+                Picker("Speed", selection: $store.config.alive.speed) { ForEach(AliveConfig.Speed.allCases) { Text($0.rawValue.capitalized).tag($0) } }.pickerStyle(.segmented)
+                Button("Show me") { Alive.shared.demo() }.disabled(!Alive.possible)
             }
-        }
+        } header: { Text("Alive") } footer: { if c.enabled, !Alive.possible { Footnote("Resting while Reduce Motion is on.") } }
     }
 
     private func tile(_ s: AliveStyle?) -> some View {
@@ -111,8 +109,8 @@ struct AlivePage: View {
                 }
                 .aspectRatio(AliveStage.size.width / AliveStage.size.height, contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: corner(14), style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: corner(17), style: .continuous).strokeBorder(.white, lineWidth: on ? 2.5 : 0).padding(-4))
-                Text(s?.label ?? "Off").font(.system(size: 12, weight: on ? .bold : .medium)).foregroundStyle(.white.faint(on ? 1 : 0.65))
+                .overlay(RoundedRectangle(cornerRadius: corner(17), style: .continuous).strokeBorder(Dawn.text, lineWidth: on ? 2.5 : 0).padding(-4))
+                Text(s?.label ?? "Off").font(.system(size: 12, weight: on ? .bold : .medium))
             }
             .contentShape(Rectangle())
         }

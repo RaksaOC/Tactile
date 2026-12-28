@@ -4,8 +4,8 @@ set -euo pipefail
 cd "${0:A:h}/.."
 
 APP=build/Tactile.app
-VERSION="${TACTILE_VERSION:-1.4.0}"
-BUILD="${TACTILE_BUILD:-5}"
+VERSION="${TACTILE_VERSION:-1.5.0}"
+BUILD="${TACTILE_BUILD:-6}"
 IDENTITY="${HOLDPAD_SIGN_IDENTITY:-$(security find-identity -v -p codesigning | awk -F'"' '/Apple Development/{print $2; exit}')}"
 
 # TACTILE_CONFIG=debug builds much faster while working on it.

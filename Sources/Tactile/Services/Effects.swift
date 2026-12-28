@@ -149,7 +149,7 @@ final class KeyboardFX: ObservableObject {
         ActivityBus.shared.handlers.append { [weak self] e in
             guard let self, self.config.keyboardFlash else { return }
             switch e {
-            case .slap, .port, .device: self.flash(duration: 0.18)
+            case .slap, .port, .device, .lowBattery: self.flash(duration: 0.18)
             case .toast: self.flash(duration: 0.12)
             }
         }
