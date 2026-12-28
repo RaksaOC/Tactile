@@ -34,13 +34,28 @@ enum StatKind: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+enum StatStyle: String, Codable, CaseIterable, Identifiable { case text, icon, graph, bar, ring; var id: String { rawValue }; var label: String { rawValue.capitalized } }
+enum StatColour: String, Codable, CaseIterable, Identifiable { case mono, main, load; var id: String { rawValue }; var label: String { self == .mono ? "Like the menu bar" : self == .main ? "Tactile\u{2019}s colour" : "By load" } }
+
 struct MenuBarConfig: Codable, Equatable {
     var stats: [StatKind] = []
     var widgets: [MenuWidget] = []
     var showGraphs = true
+    var style = StatStyle.graph
+    var colour = StatColour.mono
+    var combined = false
     var interval: Double = 2
     var hiderEnabled = false
     var autoCollapse: Double = 10
+    var alerts = AlertConfig()
+    /// Older settings only knew graphs on or off.
+    var look: StatStyle { style == .graph && !showGraphs ? .text : style }
+}
+
+struct AlertConfig: Codable, Equatable {
+    var cpu = false, cpuLevel = 90.0
+    var memory = false
+    var disk = false, diskLevel = 20.0
 }
 
 // MARK: - Sampler
@@ -48,13 +63,25 @@ struct MenuBarConfig: Codable, Equatable {
 final class StatsSampler: ObservableObject {
     static let shared = StatsSampler()
 
-    struct Proc: Identifiable { let id: Int32; let name: String; let cpu: Double; let memory: Double }
+    struct Proc: Identifiable { let id: Int32; let name: String; let cpu: Double; let memory: Double; var disk = 0.0 }
+    static let span = 120
 
     @Published private(set) var cpu = 0.0
     @Published private(set) var cores: [Double] = []
-    @Published private(set) var cpuHistory: [Double] = Array(repeating: 0, count: 24)
+    @Published private(set) var cpuHistory: [Double] = Array(repeating: 0, count: StatsSampler.span)
+    @Published private(set) var userShare = 0.0
+    @Published private(set) var systemShare = 0.0
+    @Published private(set) var load: [Double] = [0, 0, 0]
+    @Published private(set) var processCount = 0
+    @Published private(set) var gpuMemory = 0.0
+    @Published private(set) var memApp = 0.0
+    @Published private(set) var memCached = 0.0
+    @Published private(set) var memHistory: [Double] = Array(repeating: 0, count: StatsSampler.span)
+    @Published private(set) var heatHistory: [Double] = Array(repeating: 0, count: StatsSampler.span)
+    @Published private(set) var diskHistory: [Double] = Array(repeating: 0, count: StatsSampler.span)
+    @Published private(set) var apps: [AppLoad] = []
     @Published private(set) var gpu = 0.0
-    @Published private(set) var gpuHistory: [Double] = Array(repeating: 0, count: 24)
+    @Published private(set) var gpuHistory: [Double] = Array(repeating: 0, count: StatsSampler.span)
     @Published private(set) var memUsed = 0.0
     @Published private(set) var memTotal = Double(ProcessInfo.processInfo.physicalMemory)
     @Published private(set) var memWired = 0.0
@@ -72,6 +99,8 @@ final class StatsSampler: ObservableObject {
     private var users = 0
     private var processUsers = 0
     private var lastProc: [Int32: UInt64] = [:]
+    private var lastDisk: [Int32: UInt64] = [:]
+    private var homes: [Int32: (start: UInt64, home: AppLoad.Home)] = [:]
     private var lastProcTime = mach_absolute_time()
     private var tick = 0
 
@@ -96,9 +125,16 @@ final class StatsSampler: ObservableObject {
         tick += 1
         sampleCPU()
         sampleMemory()
-        gpu = Self.gpuUtilization()
-        gpuHistory = Array((gpuHistory + [gpu]).suffix(24))
+        let g = Self.gpuStatistics()
+        gpu = g.use; gpuMemory = g.memory
+        gpuHistory = Array((gpuHistory + [gpu]).suffix(Self.span))
         if tick % 2 == 1 { thermal = ThermalSensors.shared.summary() }
+        memHistory = Array((memHistory + [memTotal > 0 ? memUsed / memTotal : 0]).suffix(Self.span))
+        heatHistory = Array((heatHistory + [thermal.soc]).suffix(Self.span))
+        diskHistory = Array((diskHistory + [DiskMonitor.shared.disks.reduce(0) { $0 + $1.read + $1.write }]).suffix(Self.span))
+        var l = [0.0, 0.0, 0.0]
+        if getloadavg(&l, 3) == 3 { load = l }
+        StatAlerts.shared.look(self)
         if tick % 15 == 1, let v = try? URL(fileURLWithPath: "/").resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeTotalCapacityKey]) {
             diskFree = Double(v.volumeAvailableCapacityForImportantUsage ?? 0)
             diskTotal = Double(v.volumeTotalCapacity ?? 0)
@@ -116,19 +152,20 @@ final class StatsSampler: ObservableObject {
         defer { previousTicks = ticks }
         guard previousTicks.count == ticks.count else { return }
         var perCore: [Double] = []
-        var busyAll = 0.0, totalAll = 0.0
+        var busyAll = 0.0, totalAll = 0.0, sysAll = 0.0
         for c in 0..<Int(ncpu) {
             let b = c * Int(CPU_STATE_MAX)
             let d = (0..<Int(CPU_STATE_MAX)).map { Double(ticks[b + $0] &- previousTicks[b + $0]) }
             let busy = d[Int(CPU_STATE_USER)] + d[Int(CPU_STATE_SYSTEM)] + d[Int(CPU_STATE_NICE)]
             let total = d.reduce(0, +)
             perCore.append(total > 0 ? busy / total : 0)
-            busyAll += busy
+            busyAll += busy; sysAll += d[Int(CPU_STATE_SYSTEM)]
             totalAll += total
         }
         cores = perCore
         cpu = totalAll > 0 ? busyAll / totalAll : 0
-        cpuHistory = Array((cpuHistory + [cpu]).suffix(24))
+        systemShare = totalAll > 0 ? sysAll / totalAll : 0; userShare = max(cpu - systemShare, 0)
+        cpuHistory = Array((cpuHistory + [cpu]).suffix(Self.span))
     }
 
     private func sampleMemory() {
@@ -141,7 +178,10 @@ final class StatsSampler: ObservableObject {
         let page = Double(vm_kernel_page_size)
         memWired = Double(stats.wire_count) * page
         memCompressed = Double(stats.compressor_page_count) * page
-        memUsed = Double(stats.active_count + stats.wire_count + stats.compressor_page_count) * page
+        // the same sum Activity Monitor makes
+        memApp = max(Double(stats.internal_page_count) - Double(stats.purgeable_count), 0) * page
+        memCached = (Double(stats.external_page_count) + Double(stats.purgeable_count)) * page
+        memUsed = memApp + memWired + memCompressed
         var swap = xsw_usage()
         var swapSize = MemoryLayout<xsw_usage>.size
         if sysctlbyname("vm.swapusage", &swap, &swapSize, nil, 0) == 0 { swapUsed = Double(swap.xsu_used) }
@@ -152,19 +192,21 @@ final class StatsSampler: ObservableObject {
         }
     }
 
-    static func gpuUtilization() -> Double {
+    static func gpuUtilization() -> Double { gpuStatistics().use }
+    static func gpuStatistics() -> (use: Double, memory: Double) {
         var iterator: io_iterator_t = 0
-        guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOAccelerator"), &iterator) == KERN_SUCCESS else { return 0 }
+        guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOAccelerator"), &iterator) == KERN_SUCCESS else { return (0, 0) }
         defer { IOObjectRelease(iterator) }
-        var best = 0.0
+        var best = 0.0, memory = 0.0
         while case let service = IOIteratorNext(iterator), service != 0 {
             defer { IOObjectRelease(service) }
             if let stats = IORegistryEntryCreateCFProperty(service, "PerformanceStatistics" as CFString, kCFAllocatorDefault, 0)?
                 .takeRetainedValue() as? [String: Any], let u = stats["Device Utilization %"] as? NSNumber {
                 best = max(best, u.doubleValue / 100)
+                memory += (stats["In use system memory"] as? NSNumber)?.doubleValue ?? 0
             }
         }
-        return best
+        return (best, memory)
     }
 
     private func sampleProcesses() {
@@ -177,7 +219,8 @@ final class StatsSampler: ObservableObject {
         mach_timebase_info(&tb)
         let wallNs = Double(now - lastProcTime) * Double(tb.numer) / Double(tb.denom)
         var current: [Int32: UInt64] = [:]
-        var rows: [Proc] = []
+        var rows: [Proc] = [], disk: [Int32: UInt64] = [:], keep: [Int32: (start: UInt64, home: AppLoad.Home)] = [:], loads: [String: AppLoad] = [:]
+        processCount = max(Int(got), 0)
         for pid in pids.prefix(Int(max(got, 0))) where pid > 0 {
             var info = rusage_info_v2()
             let ok = withUnsafeMutablePointer(to: &info) {
@@ -193,9 +236,18 @@ final class StatsSampler: ObservableObject {
             var name = [CChar](repeating: 0, count: 256)
             proc_name(pid, &name, 256)
             let s = String(cString: name)
-            rows.append(Proc(id: pid, name: s.isEmpty ? "pid \(pid)" : s, cpu: pct, memory: Double(info.ri_phys_footprint)))
+            let io = info.ri_diskio_bytesread + info.ri_diskio_byteswritten
+            disk[pid] = io
+            let rate = lastDisk[pid].map { io >= $0 && wallNs > 0 ? Double(io - $0) / (wallNs / 1e9) : 0 } ?? 0
+            let p = Proc(id: pid, name: s.isEmpty ? "pid \(pid)" : s, cpu: pct, memory: Double(info.ri_phys_footprint), disk: rate)
+            rows.append(p)
+            // a pid can be used again, so the start time goes with it
+            let home = homes[pid].flatMap { $0.start == info.ri_proc_start_abstime ? $0.home : nil } ?? AppLoad.home(pid, p.name)
+            keep[pid] = (info.ri_proc_start_abstime, home)
+            loads[home.id, default: AppLoad(home: home)].add(p)
         }
-        lastProc = current
+        lastProc = current; lastDisk = disk; homes = keep
+        apps = Array(loads.values)
         lastProcTime = now
         topCPU = Array(rows.sorted { $0.cpu > $1.cpu }.prefix(6))
         topMemory = Array(rows.sorted { $0.memory > $1.memory }.prefix(6))
@@ -214,6 +266,8 @@ final class MenuBarController: NSObject, NSMenuDelegate {
 
     private var statItems: [StatKind: NSStatusItem] = [:]
     private var hiderToggle: NSStatusItem?
+    /// Every stat in one item, when asked for.
+    private var together: NSStatusItem?
     private var hiderSeparator: NSStatusItem?
     private(set) var collapsed = false
     private var collapseWork: DispatchWorkItem?
@@ -229,7 +283,8 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     }
 
     private func apply(_ c: MenuBarConfig) {
-        let wanted = Set(c.stats)
+        let wanted = c.combined ? [] : Set(c.stats)
+        if c.combined, !c.stats.isEmpty { ensureTogether() } else if let t = together { NSStatusBar.system.removeStatusItem(t); together = nil }
         let changed = Set(statItems.keys) != wanted
         if changed {
             // Rebuild hider items after the stats ones so new stats land to its right (visible).
@@ -248,8 +303,8 @@ final class MenuBarController: NSObject, NSMenuDelegate {
                 statItems[k] = item
             }
         }
-        if !wanted.isEmpty != sampling {
-            sampling = !wanted.isEmpty
+        if !c.stats.isEmpty != sampling {
+            sampling = !c.stats.isEmpty
             if sampling { StatsSampler.shared.retain(); NetworkLab.shared.retain() } else { StatsSampler.shared.release(); NetworkLab.shared.release() }
         }
         timer?.invalidate()
@@ -264,72 +319,36 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     // MARK: Stats rendering
 
     private func refresh() {
-        let s = StatsSampler.shared
-        let net = NetworkLab.shared
-        let b = PortMonitor.shared.battery
-        for (kind, item) in statItems {
-            let (label, value, history): (String, String, [Double]?) = {
-                switch kind {
-                case .cpu: return ("CPU", String(format: "%.0f%%", s.cpu * 100), s.cpuHistory)
-                case .gpu: return ("GPU", String(format: "%.0f%%", s.gpu * 100), s.gpuHistory)
-                case .memory: return ("MEM", String(format: "%.0f%%", s.memTotal > 0 ? s.memUsed / s.memTotal * 100 : 0), nil)
-                case .network: return ("↑ " + Self.short(net.up), "↓ " + Self.short(net.down), nil)
-                case .temperature: return ("SOC", s.thermal.soc > 0 ? String(format: "%.0f°", s.thermal.soc) : "–", nil)
-                case .fans: return ("FAN", s.thermal.fans.first.map { String(format: "%.0f", $0.actual) } ?? "–", nil)
-                case .power: return (b.external ? "IN" : "BAT", s.thermal.systemWatts > 0 ? String(format: "%.0fW", s.thermal.systemWatts) : "\(b.percent)%", nil)
-                case .disk: return ("SSD", s.diskTotal > 0 ? String(format: "%.0f%%", (1 - s.diskFree / s.diskTotal) * 100) : "–", nil)
-                }
-            }()
-            item.button?.image = Self.render(label: label, value: value, history: config.showGraphs ? history : nil, twoLineValue: kind == .network)
-        }
+        for (kind, item) in statItems { item.button?.image = StatFace.image([StatFace.now(kind)], config) }
+        together?.button?.image = StatFace.image(StatKind.allCases.filter(config.stats.contains).map(StatFace.now), config)
     }
 
-    private static func short(_ bps: Double) -> String {
-        if bps >= 1_000_000 { return String(format: "%.1fM", bps / 1_000_000) }
-        if bps >= 1_000 { return String(format: "%.0fK", bps / 1_000) }
-        return String(format: "%.0fB", bps)
-    }
-
-    /// Two-row menu bar image: small label on top, value below, optional mini graph on the left.
-    static func render(label: String, value: String, history: [Double]?, twoLineValue: Bool) -> NSImage {
-        let small = NSFont.monospacedDigitSystemFont(ofSize: twoLineValue ? 8.5 : 7.5, weight: twoLineValue ? .semibold : .medium)
-        let big = NSFont.monospacedDigitSystemFont(ofSize: twoLineValue ? 8.5 : 10.5, weight: .semibold)
-        let topAttr: [NSAttributedString.Key: Any] = [.font: small, .foregroundColor: NSColor.black]
-        let botAttr: [NSAttributedString.Key: Any] = [.font: big, .foregroundColor: NSColor.black]
-        let textW = max((label as NSString).size(withAttributes: topAttr).width, (value as NSString).size(withAttributes: botAttr).width)
-        let graphW: CGFloat = history == nil ? 0 : 22
-        let size = NSSize(width: ceil(textW + graphW + (history == nil ? 2 : 5)), height: 22)
-        let img = NSImage(size: size, flipped: false) { _ in
-            if let h = history {
-                let bars = h.suffix(11)
-                for (i, v) in bars.enumerated() {
-                    let height = max(1, CGFloat(min(max(v, 0), 1)) * 16)
-                    NSColor.black.setFill()
-                    NSBezierPath(rect: NSRect(x: 1 + CGFloat(i) * 2, y: 3, width: 1.4, height: height)).fill()
-                }
-            }
-            let x = graphW + (history == nil ? 1 : 3)
-            (label as NSString).draw(at: NSPoint(x: x, y: twoLineValue ? 11 : 12), withAttributes: topAttr)
-            (value as NSString).draw(at: NSPoint(x: x, y: twoLineValue ? 1.5 : 1), withAttributes: botAttr)
-            return true
-        }
-        img.isTemplate = true
-        return img
+    private func ensureTogether() {
+        guard together == nil else { return }
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        item.autosaveName = "TactileStat-all"
+        let menu = NSMenu()
+        menu.delegate = self
+        menu.identifier = NSUserInterfaceItemIdentifier("all")
+        item.menu = menu
+        together = item
     }
 
     // MARK: Stat menus
 
     func menuWillOpen(_ menu: NSMenu) {
-        guard let raw = menu.identifier?.rawValue, let kind = StatKind(rawValue: raw) else { return }
+        guard let raw = menu.identifier?.rawValue else { return }
+        let kind = StatKind(rawValue: raw)
+        guard kind != nil || raw == "all" else { return }
         StatsSampler.shared.retainProcesses()
         menu.removeAllItems()
-        let host = NSHostingView(rootView: StatDetail(kind: kind).frame(width: 300).padding(12))
+        let host = NSHostingView(rootView: Group { if let kind { StatDetail(kind: kind) } else { StatTogether() } }.frame(width: 300).padding(12).tint(Dawn.control))
         host.frame.size = host.fittingSize
         let item = NSMenuItem()
         item.view = host
         menu.addItem(item)
         menu.addItem(.separator())
-        let open = NSMenuItem(title: "Open Tactile…", action: #selector(openMain), keyEquivalent: "")
+        let open = NSMenuItem(title: "Open Tactile…", action: #selector(openStats), keyEquivalent: "")
         open.target = self
         menu.addItem(open)
         if kind == .cpu || kind == .memory {
@@ -340,10 +359,10 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     }
 
     func menuDidClose(_ menu: NSMenu) {
-        if menu.identifier.flatMap({ StatKind(rawValue: $0.rawValue) }) != nil { StatsSampler.shared.releaseProcesses() }
+        if let raw = menu.identifier?.rawValue, raw == "all" || StatKind(rawValue: raw) != nil { StatsSampler.shared.releaseProcesses() }
     }
 
-    @objc private func openMain() { MainWindow.shared.show(.menuBar) }
+    @objc private func openStats() { MainWindow.shared.show(.stats) }
     @objc private func openActivityMonitor() {
         NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: "/System/Applications/Utilities/Activity Monitor.app"), configuration: .init())
     }
@@ -401,85 +420,6 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     }()
 }
 
-// MARK: - Detail views
-
-struct StatDetail: View {
-    let kind: StatKind
-    @ObservedObject private var s = StatsSampler.shared
-    @ObservedObject private var net = NetworkLab.shared
-    @ObservedObject private var ports = PortMonitor.shared
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label(kind.label, systemImage: kind.symbol).font(.headline)
-            switch kind {
-            case .cpu:
-                row("Total", String(format: "%.0f%%", s.cpu * 100))
-                Sparkline(values: s.cpuHistory, range: 0...1, color: Dawn.sky).frame(height: 36)
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 3), count: 8), spacing: 3) {
-                    ForEach(Array(s.cores.enumerated()), id: \.offset) { _, v in
-                        GeometryReader { g in
-                            ZStack(alignment: .bottom) {
-                                RoundedRectangle(cornerRadius: 2).fill(Color.secondary.opacity(0.15))
-                                RoundedRectangle(cornerRadius: 2).fill(Dawn.sky).frame(height: g.size.height * v)
-                            }
-                        }
-                        .frame(height: 26)
-                    }
-                }
-                processes(s.topCPU) { String(format: "%.1f%%", $0.cpu * 100) }
-            case .gpu:
-                row("Utilization", String(format: "%.0f%%", s.gpu * 100))
-                Sparkline(values: s.gpuHistory, range: 0...1, color: Dawn.amber).frame(height: 36)
-            case .memory:
-                row("Used", "\(StatsSampler.bytes(s.memUsed)) of \(StatsSampler.bytes(s.memTotal))")
-                MeterBar(value: s.memTotal > 0 ? s.memUsed / s.memTotal : 0, color: s.memPressure > 0.9 ? .red : (s.memPressure > 0.5 ? .orange : .green))
-                row("Wired", StatsSampler.bytes(s.memWired))
-                row("Compressed", StatsSampler.bytes(s.memCompressed))
-                row("Swap", StatsSampler.bytes(s.swapUsed))
-                processes(s.topMemory) { StatsSampler.bytes($0.memory) }
-            case .network:
-                row("Download", NetworkLab.rate(net.down))
-                row("Upload", NetworkLab.rate(net.up))
-                Sparkline(values: net.downHistory, color: .green).frame(height: 36)
-                if let ssid = net.ssid, !ssid.isEmpty { row("Wi‑Fi", ssid) }
-                row("Signal", net.rssi != 0 ? "\(net.rssi) dBm" : "–")
-            case .temperature, .fans:
-                row("SoC (average / hottest)", String(format: "%.0f / %.0f °C", s.thermal.soc, s.thermal.socMax))
-                row("Battery", String(format: "%.0f °C", s.thermal.battery))
-                row("SSD", String(format: "%.0f °C", s.thermal.ssd))
-                ForEach(Array(s.thermal.fans.enumerated()), id: \.offset) { i, f in
-                    row("Fan \(i + 1)", String(format: "%.0f of %.0f rpm", f.actual, f.max))
-                }
-            case .power:
-                row("Battery", "\(ports.battery.percent)% · \(ports.battery.charging ? "charging" : (ports.battery.external ? "plugged in" : "on battery"))")
-                row("System power", String(format: "%.1f W", s.thermal.systemWatts))
-                row("Health", String(format: "%.0f%% · %d cycles", ports.battery.health, ports.battery.cycles))
-            case .disk:
-                row("Free", "\(StatsSampler.bytes(s.diskFree)) of \(StatsSampler.bytes(s.diskTotal))")
-                MeterBar(value: s.diskTotal > 0 ? 1 - s.diskFree / s.diskTotal : 0, color: .orange)
-            }
-        }
-        .font(.system(size: 12))
-    }
-
-    private func row(_ label: String, _ value: String) -> some View {
-        HStack {
-            Text(label).foregroundStyle(.secondary)
-            Spacer()
-            Text(value).monospacedDigit()
-        }
-    }
-
-    private func processes(_ list: [StatsSampler.Proc], _ value: @escaping (StatsSampler.Proc) -> String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("Top processes").font(.caption).foregroundStyle(.secondary)
-            if list.isEmpty { Text("Measuring…").font(.caption).foregroundStyle(.secondary) }
-            ForEach(list) { p in row(p.name, value(p)) }
-        }
-    }
-}
-
 // MARK: - Page
 
 struct MenuBarPage: View {
@@ -498,10 +438,10 @@ struct MenuBarPage: View {
                             Text(k.label).font(.caption)
                         }
                         .frame(width: 70, height: 64)
-                        .background(RoundedRectangle(cornerRadius: 10).fill(on ? Dawn.tangerine.opacity(0.5) : Color.white.opacity(0.07)))
-                        .foregroundStyle(.white)
+                        .background(RoundedRectangle(cornerRadius: corner(10)).fill(on ? Dawn.tangerine : Color.white.opacity(0.08)))
+                        .foregroundStyle(on ? Dawn.on(Dawn.tangerine) : .white)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
         } content: {
@@ -523,7 +463,9 @@ struct MenuBarPage: View {
                 Footnote("Each widget is its own menu bar icon with quick controls for that feature. Clipboard opens the history popup in one click; Lid Angle shows the hinge angle live.")
             }
             Section {
-                Toggle("Mini graphs for CPU and GPU", isOn: $store.config.menuBar.showGraphs)
+                Picker("Style", selection: Binding(get: { store.config.menuBar.look }, set: { store.config.menuBar.style = $0; store.config.menuBar.showGraphs = true })) { ForEach(StatStyle.allCases) { Text($0.label).tag($0) } }.pickerStyle(.segmented)
+                Picker("Colour", selection: $store.config.menuBar.colour) { ForEach(StatColour.allCases) { Text($0.label).tag($0) } }.pickerStyle(.segmented)
+                Toggle("All in one item", isOn: $store.config.menuBar.combined)
                 SliderRow(title: "Update every", value: $store.config.menuBar.interval, range: 1...10) { "\(Int($0)) s" }
             } header: { Text("System stats in the menu bar") } footer: {
                 Footnote("Click a stat above to add it to the menu bar. Click it in the menu bar for details, per-core load and the busiest processes. Hold ⌘ and drag to rearrange.")

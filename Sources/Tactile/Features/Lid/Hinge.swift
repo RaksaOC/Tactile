@@ -198,7 +198,8 @@ final class HingeController {
         guard let panel = anglePanel else { return }
         let vf = screen.visibleFrame
         let target = NSRect(x: vf.midX - 150, y: vf.minY + 40, width: 300, height: 230)
-        if !panel.isVisible {
+        if !panel.isUp, Alive.shared.on { panel.setFrame(target, display: true); if !panel.isVisible { panel.alphaValue = 1 }; panel.orderFrontRegardless(); Alive.shared.open(panel) }
+        else if !panel.isVisible {
             panel.setFrame(target.offsetBy(dx: 0, dy: -16), display: true)
             panel.alphaValue = 0
             panel.orderFrontRegardless()
@@ -213,6 +214,7 @@ final class HingeController {
         let w = DispatchWorkItem { [weak self] in
             guard let self, let panel = self.anglePanel else { return }
             self.shownFrom = nil
+            if Alive.shared.on { panel.leave(); return }
             NSAnimationContext.runAnimationGroup({ ctx in
                 ctx.duration = 0.3
                 panel.animator().alphaValue = 0

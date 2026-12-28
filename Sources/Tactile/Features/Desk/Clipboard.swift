@@ -277,6 +277,7 @@ final class ClipboardHistory: ObservableObject {
     }
 
     func paste(_ item: ClipItem) {
+        Haptics.play(.paste)
         copy(item)
         guard config.pasteOnPick else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { KeySender.press(9, flags: .maskCommand) }   // ⌘V
@@ -371,7 +372,7 @@ final class ClipboardPanel: NSObject, NSWindowDelegate {
     private var monitor: Any?
     let model = Model()
 
-    var isVisible: Bool { panel?.isVisible ?? false }
+    var isVisible: Bool { panel?.isUp ?? false }
 
     func toggle() { isVisible ? close() : show() }
 
@@ -403,12 +404,13 @@ final class ClipboardPanel: NSObject, NSWindowDelegate {
         }
         panel.setFrameOrigin(origin)
         panel.makeKeyAndOrderFront(nil)
+        Alive.shared.open(panel)
         installMonitor()
     }
 
     func close() {
         removeMonitor()
-        panel?.orderOut(nil)
+        if isVisible { panel?.leave() }
     }
 
     func windowDidResignKey(_ notification: Notification) { close() }
@@ -525,7 +527,7 @@ struct ClipboardPopup: View {
         HStack(spacing: 3) {
             Text(key).font(.system(size: 10, weight: .semibold, design: .rounded))
                 .padding(.horizontal, 4).padding(.vertical, 1)
-                .background(RoundedRectangle(cornerRadius: 4).fill(Color.secondary.opacity(0.2)))
+                .background(RoundedRectangle(cornerRadius: corner(4)).fill(Color.secondary.opacity(0.2)))
             Text(label).font(.system(size: 10)).foregroundStyle(.secondary)
         }
     }
@@ -542,7 +544,7 @@ struct ClipRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.title).lineLimit(2).font(.system(size: 12.5))
                 HStack(spacing: 6) {
-                    if item.pinned { Image(systemName: "pin.fill").foregroundStyle(.orange) }
+                    if item.pinned { Image(systemName: "pin.fill").foregroundStyle(Dawn.tangerine) }
                     Text(item.app ?? "").lineLimit(1)
                     Text(item.date, style: .relative)
                 }
@@ -554,7 +556,7 @@ struct ClipRow: View {
             }
         }
         .padding(8)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(selected ? Dawn.tangerine.opacity(0.35) : Color.clear))
+        .background(RoundedRectangle(cornerRadius: corner(14), style: .continuous).fill(selected ? Dawn.tangerine.opacity(0.35) : Color.clear))
         .contentShape(Rectangle())
     }
 
@@ -563,7 +565,7 @@ struct ClipRow: View {
         case .image:
             if let img = ClipboardHistory.shared.image(for: item) {
                 Image(nsImage: img).resizable().aspectRatio(contentMode: .fill)
-                    .frame(width: 44, height: 44).clipShape(RoundedRectangle(cornerRadius: 6))
+                    .frame(width: 44, height: 44).clipShape(RoundedRectangle(cornerRadius: corner(6)))
             } else { icon("photo") }
         case .files:
             if let first = item.files?.first {
@@ -575,7 +577,7 @@ struct ClipRow: View {
     }
 
     private func icon(_ name: String) -> some View {
-        RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.15))
+        RoundedRectangle(cornerRadius: corner(8)).fill(Color.secondary.opacity(0.15))
             .overlay(Image(systemName: name).font(.system(size: 16)).foregroundStyle(.secondary))
     }
 }
@@ -598,7 +600,7 @@ struct ClipboardPage: View {
                 VStack(alignment: .trailing, spacing: 6) {
                     Button("Open (\(store.config.clipboard.hotKey.label))") { ClipboardPanel.shared.show() }
                         .buttonStyle(.borderedProminent)
-                    Text("Text, images and files you copy").font(.caption).foregroundStyle(.white.opacity(0.6))
+                    Text("Text, images and files you copy").font(.caption).foregroundStyle(.white.faint(0.6))
                 }
             }
             .padding(.horizontal, 8)
@@ -639,7 +641,7 @@ struct ClipboardPage: View {
     private func stat(_ value: String, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(value).font(.system(size: 30, weight: .bold, design: .rounded)).foregroundStyle(.white).monospacedDigit()
-            Text(label).font(.caption).foregroundStyle(.white.opacity(0.6))
+            Text(label).font(.caption).foregroundStyle(.white.faint(0.6))
         }
     }
 }

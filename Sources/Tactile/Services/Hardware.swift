@@ -165,6 +165,7 @@ final class BluetoothMonitor: NSObject, ObservableObject {
 
     func start() {
         startedAt = Date()
+        for d in (IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice]) ?? [] { if let id = d.addressString { news.start(id, d.isConnected()) } }
         notification = IOBluetoothDevice.register(forConnectNotifications: self, selector: #selector(connected(_:device:)))
         refresh()
         readBatteries()
@@ -180,29 +181,55 @@ final class BluetoothMonitor: NSObject, ObservableObject {
         }.store(in: &cancellables)
     }
 
-    @objc private func connected(_ n: IOBluetoothUserNotification, device: IOBluetoothDevice) {
-        device.register(forDisconnectNotification: self, selector: #selector(disconnected(_:device:)))
-        refresh()
-        guard Date().timeIntervalSince(startedAt) > 4 else { return }
-        let name = device.name ?? "Bluetooth device"
-        // Battery levels show up a moment after connecting.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
-            self.readBatteries {
-                guard self.config.connectActivity else { return }
-                let d = self.devices.first { $0.id == device.addressString }
-                ActivityBus.shared.post(.device(symbol: d?.symbol ?? "dot.radiowaves.left.and.right", name: name, batteries: d?.batteries ?? [], connected: true))
-            }
+    /// macOS also reports attempts that failed and links that last a moment, every few minutes on some Macs.
+    /// So a change counts only when it is still true a little later, differs from what was last known, and isn't a repeat.
+    struct News {
+        private var known: [String: Bool] = [:]
+        private var told: [String: Double] = [:]
+        mutating func start(_ id: String, _ connected: Bool) { known[id] = connected }
+        /// What to do with a settled state: nil when nothing really changed, else whether to show it.
+        mutating func settle(_ id: String, connected: Bool, now: Double) -> Bool? {
+            guard known[id, default: false] != connected else { return nil }
+            known[id] = connected
+            let key = "\(id) \(connected)"
+            defer { told[key] = now }
+            return told[key].map { now - $0 > 300 } ?? true
         }
+        /// Phones and computers come and go by themselves all day.
+        static func isAccessory(major: UInt32, paired: Bool) -> Bool { paired && major != 1 && major != 2 }
+    }
+    private var news = News()
+    private var watched = Set<String>()
+
+    @objc private func connected(_ n: IOBluetoothUserNotification, device: IOBluetoothDevice) {
+        guard let id = device.addressString else { return }
+        if watched.insert(id).inserted { device.register(forDisconnectNotification: self, selector: #selector(disconnected(_:device:))) }
+        if Date().timeIntervalSince(startedAt) < 4 { news.start(id, device.isConnected()); refresh(); return }
+        settle(device, id)
     }
 
     @objc private func disconnected(_ n: IOBluetoothUserNotification, device: IOBluetoothDevice) {
-        n.unregister()
-        let d = devices.first { $0.id == device.addressString }
-        refresh()
-        if config.connectActivity {
-            ActivityBus.shared.post(.device(symbol: d?.symbol ?? "dot.radiowaves.left.and.right", name: device.name ?? "Bluetooth device", batteries: [], connected: false))
+        guard let id = device.addressString else { return }
+        n.unregister(); watched.remove(id)
+        settle(device, id)
+    }
+
+    private func settle(_ device: IOBluetoothDevice, _ id: String) {
+        // Battery levels show up a moment after connecting, too.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
+            guard let self else { return }
+            let on = device.isConnected()
+            self.refresh()
+            guard let show = self.news.settle(id, connected: on, now: CACurrentMediaTime()) else { return }
+            let name = device.name ?? "Bluetooth device"
+            if !on, self.config.proximityLock, device.name == self.config.proximityDevice { self.lockForProximity("\(name) disconnected") }
+            guard show, self.config.connectActivity, News.isAccessory(major: device.deviceClassMajor, paired: device.isPaired()) else { return }
+            let post = {
+                let d = self.devices.first { $0.id == id }
+                ActivityBus.shared.post(.device(symbol: d?.symbol ?? "dot.radiowaves.left.and.right", name: name, batteries: on ? d?.batteries ?? [] : [], connected: on))
+            }
+            if on { self.readBatteries(post) } else { post() }
         }
-        if config.proximityLock, device.name == config.proximityDevice { lockForProximity("\(device.name ?? "Device") disconnected") }
     }
 
     /// For the pictures in the README.

@@ -352,6 +352,7 @@ final class WindowManager {
             if memory.count > 60 { memory.removeFirst() }
         }
         AXWindow.setFrame(w, r)
+        Haptics.play(.snap)
         // Some apps round to their own size steps: remember what they actually took.
         if let actual = AXWindow.frame(w), let i = memory.firstIndex(where: { CFEqual($0.window, w) }) { memory[i].snapped = actual }
     }
@@ -519,12 +520,12 @@ final class SnapPreview {
         if panel == nil {
             let p = overlayPanel(rect, clickable: false)
             p.contentView = NSHostingView(rootView: Color.clear.panelGlass(14, tint: Dawn.tangerine.opacity(0.3))
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Dawn.tangerine.opacity(0.8), lineWidth: 2))
+                .overlay(RoundedRectangle(cornerRadius: corner(14), style: .continuous).strokeBorder(Dawn.tangerine.opacity(0.8), lineWidth: 2))
                 .padding(4))
             panel = p
         }
         guard let panel else { return }
-        if panel.isVisible {
+        if panel.isUp {
             NSAnimationContext.runAnimationGroup { ctx in
                 ctx.duration = 0.12
                 panel.animator().setFrame(rect, display: true)
@@ -533,11 +534,11 @@ final class SnapPreview {
             panel.setFrame(rect, display: true)
             panel.alphaValue = 0
             panel.orderFrontRegardless()
-            NSAnimationContext.runAnimationGroup { ctx in ctx.duration = 0.12; panel.animator().alphaValue = 1 }
+            if !Alive.shared.open(panel, hold: true) { NSAnimationContext.runAnimationGroup { ctx in ctx.duration = 0.12; panel.animator().alphaValue = 1 } }
         }
     }
 
-    func hide() { panel?.orderOut(nil) }
+    func hide() { if panel?.isUp == true { panel?.leave() } }
 }
 
 /// Windows 11-style bar of layouts at the top of the screen.
@@ -561,7 +562,7 @@ final class SnapLayoutsBar {
     private var monitors: [Any] = []
     private(set) var pickerMode = false
 
-    var isVisible: Bool { panel?.isVisible ?? false }
+    var isVisible: Bool { panel?.isUp ?? false }
     var window: NSPanel? { panel }
     var frame: NSRect { panel?.frame ?? .zero }
 
@@ -583,13 +584,14 @@ final class SnapLayoutsBar {
             panel = p
         }
         panel?.ignoresMouseEvents = !clickable
-        if panel?.isVisible != true || panel?.frame != rect {
+        if !isVisible || panel?.frame != rect {
             panel?.setFrame(rect, display: true)
         }
-        if panel?.isVisible != true {
+        if !isVisible {
             panel?.alphaValue = 0
             panel?.orderFrontRegardless()
-            NSAnimationContext.runAnimationGroup { ctx in ctx.duration = 0.15; panel?.animator().alphaValue = 1 }
+            if panel.map({ Alive.shared.open($0) }) != true { NSAnimationContext.runAnimationGroup { ctx in ctx.duration = 0.15; panel?.animator().alphaValue = 1 } }
+            panel?.ignoresMouseEvents = !clickable
         }
     }
 
@@ -628,7 +630,7 @@ final class SnapLayoutsBar {
 
     /// Which zone of which layout the pointer is over (screen coordinates).
     func hit(_ m: NSPoint) -> (layout: SnapLayout, zone: Int)? {
-        guard let panel, panel.isVisible else { return nil }
+        guard let panel, isVisible else { return nil }
         let f = panel.frame
         let local = CGPoint(x: m.x - f.minX, y: f.maxY - m.y)   // origin top-left
         for (i, layout) in SnapLayout.all.enumerated() {
@@ -653,7 +655,7 @@ final class SnapLayoutsBar {
         pickerMode = false
         pickTarget = nil
         model.highlighted = nil
-        panel?.orderOut(nil)
+        if isVisible { panel?.leave() }
     }
 }
 
@@ -690,10 +692,10 @@ struct LayoutTile: View {
     var body: some View {
         GeometryReader { g in
             ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: 8).fill(Color.black.opacity(0.35))
+                RoundedRectangle(cornerRadius: corner(8)).fill(Color.black.opacity(0.35))
                 ForEach(Array(layout.zones(portrait: portrait).enumerated()), id: \.offset) { i, u in
                     let r = CGRect(x: u.minX * g.size.width, y: u.minY * g.size.height, width: u.width * g.size.width, height: u.height * g.size.height).insetBy(dx: 2, dy: 2)
-                    RoundedRectangle(cornerRadius: 5)
+                    RoundedRectangle(cornerRadius: corner(5))
                         .fill(highlighted == i ? Dawn.tangerine : Color.white.opacity(0.22))
                         .frame(width: r.width, height: r.height)
                         .offset(x: r.minX, y: r.minY)
@@ -725,6 +727,7 @@ final class SnapAssist {
             let p = overlayPanel(AXWindow.toNS(zone.rect), clickable: true)
             p.contentView = NSHostingView(rootView: AssistZoneView(candidates: candidates, choose: { [weak self] c in self?.assign(c, to: zone.zone) }))
             p.orderFrontRegardless()
+            Alive.shared.open(p)
             p.identifier = NSUserInterfaceItemIdentifier("zone-\(zone.zone)")
             panels.append(p)
         }
@@ -742,7 +745,7 @@ final class SnapAssist {
         AXWindow.raise(c.element)
         used.append(c.element)
         remaining.remove(at: i)
-        panels.first { $0.identifier?.rawValue == "zone-\(zone)" }.map { $0.orderOut(nil) }
+        panels.first { $0.identifier?.rawValue == "zone-\(zone)" }.map { $0.leave() }
         panels.removeAll { $0.identifier?.rawValue == "zone-\(zone)" }
         if remaining.isEmpty { close() } else {
             // Refresh the other zones without the window just placed.
@@ -759,7 +762,7 @@ final class SnapAssist {
     func close() {
         monitors.forEach(NSEvent.removeMonitor)
         monitors.removeAll()
-        panels.forEach { $0.orderOut(nil) }
+        panels.forEach { $0.leave() }
         panels.removeAll()
         remaining.removeAll()
     }
@@ -772,7 +775,7 @@ struct AssistZoneView: View {
     var body: some View {
         ZStack {
             Color.clear.panelGlass(16)
-            RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Dawn.tangerine.opacity(0.6), lineWidth: 2)
+            RoundedRectangle(cornerRadius: corner(16), style: .continuous).strokeBorder(Dawn.tangerine.opacity(0.6), lineWidth: 2)
             VStack(spacing: 10) {
                 Text("Choose a window").font(.headline)
                 ScrollView {
@@ -785,7 +788,7 @@ struct AssistZoneView: View {
                                     Text(c.app).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
                                 }
                                 .frame(maxWidth: .infinity).padding(10)
-                                .background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.07)))
+                                .background(RoundedRectangle(cornerRadius: corner(10)).fill(Color.primary.opacity(0.07)))
                             }
                             .buttonStyle(.plain)
                         }
@@ -812,11 +815,11 @@ struct WindowsPage: View {
                     ForEach(SnapLayout.all) { l in
                         VStack(spacing: 4) {
                             LayoutTile(layout: l).frame(width: 96, height: 60)
-                            Text(l.name).font(.caption2).foregroundStyle(.white.opacity(0.6))
+                            Text(l.name).font(.caption2).foregroundStyle(.white.faint(0.6))
                         }
                     }
                 }
-                Text("Drag a window to the top of the screen, or press ⌃⌥Z, to snap it into a layout").font(.callout).foregroundStyle(.white.opacity(0.75))
+                Text("Drag a window to the top of the screen, or press ⌃⌥Z, to snap it into a layout").font(.callout).foregroundStyle(.white.faint(0.75))
             }
             .environment(\.colorScheme, .dark)
         } content: {

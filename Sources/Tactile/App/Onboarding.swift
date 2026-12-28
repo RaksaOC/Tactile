@@ -99,14 +99,14 @@ struct GlassButton: ButtonStyle {
         Group {
             if prominent {
                 configuration.label.padding(.horizontal, 24).padding(.vertical, 13)
-                    .background(Capsule().fill(type)).foregroundStyle(type == Dawn.ink ? Color.white : Dawn.ink)
+                    .background(Pill().fill(type)).foregroundStyle(type == Dawn.ink ? Color.white : Dawn.ink)
             } else {
                 configuration.label.padding(.horizontal, 20).padding(.vertical, 13)
-                    .modifier(Glass(shape: Capsule())).foregroundStyle(type)
+                    .modifier(Glass(shape: Pill())).foregroundStyle(type)
             }
         }
         .font(.system(size: 15, weight: .bold).width(.expanded))
-        .contentShape(Capsule())
+        .contentShape(Pill())
         .scaleEffect(configuration.isPressed ? 0.94 : 1)
         .animation(.spring(response: 0.25, dampingFraction: 0.55), value: configuration.isPressed)
     }
@@ -204,7 +204,7 @@ struct OnboardingView: View {
         return HStack(spacing: 10) {
             HStack(spacing: 6) {
                 ForEach(0..<model.steps, id: \.self) { i in
-                    Capsule().fill(type.opacity(i == model.step ? 1 : 0.25)).frame(width: i == model.step ? 34 : 9, height: 9)
+                    Pill().fill(type.opacity(i == model.step ? 1 : 0.25)).frame(width: i == model.step ? 34 : 9, height: 9)
                 }
             }
             .animation(.spring(response: 0.4, dampingFraction: 0.65), value: model.step)
@@ -258,7 +258,7 @@ struct WelcomeStep: View {
                         Image(systemName: icon)
                             .font(.system(size: 23, weight: .bold))
                             .frame(width: 58, height: 58)
-                            .modifier(Glass(shape: RoundedRectangle(cornerRadius: 18, style: .continuous), fill: 0.34))
+                            .modifier(Glass(shape: RoundedRectangle(cornerRadius: corner(18), style: .continuous), fill: 0.34))
                             .scaleEffect(shown ? 0.62 + 0.5 * depth : 0.1)
                             .offset(x: shown ? cos(a) * 330 : 0, y: shown ? sin(a) * 82 : 0)
                             .opacity(shown ? 1 : 0)
@@ -365,7 +365,7 @@ struct ControlPadDemo: View {
                     Text(caption ?? " ")
                         .font(.system(size: 13, weight: .semibold, design: .default))
                         .padding(.horizontal, 14).padding(.vertical, 6)
-                        .background(Capsule().fill(Dawn.tangerine))
+                        .background(Pill().fill(Dawn.tangerine))
                         .opacity(caption == nil ? 0 : 1)
                         .animation(.easeOut(duration: 0.2), value: caption)
                 }
@@ -384,8 +384,8 @@ struct ControlPadDemo: View {
         let col = min(2, Int(p.x * 3)), row = min(1, Int(p.y * 2))
         let active = touching && !(t > 5.2 && t < 8.0)
         return ZStack {
-            RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color.white.opacity(0.10))
-            RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.white.opacity(0.2))
+            RoundedRectangle(cornerRadius: corner(22), style: .continuous).fill(Color.white.opacity(0.10))
+            RoundedRectangle(cornerRadius: corner(22), style: .continuous).strokeBorder(Color.white.opacity(0.2))
             VStack(spacing: 10) {
                 ForEach(0..<2) { r in
                     HStack(spacing: 10) {
@@ -398,7 +398,7 @@ struct ControlPadDemo: View {
                             }
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .foregroundStyle(on ? Dawn.ink : .white)
-                            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(on ? Dawn.cream : Color.white.opacity(0.10)))
+                            .background(RoundedRectangle(cornerRadius: corner(14), style: .continuous).fill(on ? Dawn.cream : Color.white.opacity(0.10)))
                             .scaleEffect(on ? 1.05 : 1)
                             .animation(.spring(response: 0.25, dampingFraction: 0.6), value: on)
                         }
@@ -439,8 +439,8 @@ struct ControlPadDemo: View {
                 }
                 .frame(width: 66, height: 44, alignment: .bottomTrailing)
                 .padding(.trailing, 6).padding(.bottom, 4)
-                .background(RoundedRectangle(cornerRadius: 7).fill(lit ? Dawn.tangerine : Color(white: 0.13)))
-                .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Color.white.opacity(0.12)))
+                .background(RoundedRectangle(cornerRadius: corner(7)).fill(lit ? Dawn.tangerine : Color(white: 0.13)))
+                .overlay(RoundedRectangle(cornerRadius: corner(7)).strokeBorder(Color.white.opacity(0.12)))
                 .shadow(color: lit ? Dawn.tangerine.opacity(0.8) : .black.opacity(0.4), radius: lit ? 10 : 2, y: lit ? 0 : 2)
                 .offset(y: lit ? 2 : 0)
                 .animation(.easeOut(duration: 0.12), value: lit)
@@ -451,9 +451,9 @@ struct ControlPadDemo: View {
     private func trackpad(p: CGPoint, touching: Bool, t: Double) -> some View {
         let w: CGFloat = 300, h: CGFloat = 176
         return ZStack {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
+            RoundedRectangle(cornerRadius: corner(16), style: .continuous)
                 .fill(LinearGradient(colors: [Color(white: 0.2), Color(white: 0.12)], startPoint: .top, endPoint: .bottom))
-            RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(0.14))
+            RoundedRectangle(cornerRadius: corner(16), style: .continuous).strokeBorder(Color.white.opacity(0.14))
             // faint mapping grid while the key is held
             if t > 0.5 && t < 8.2 {
                 Path { path in
@@ -513,8 +513,8 @@ struct PickStep: View {
             .padding(13)
             .frame(maxWidth: .infinity).frame(height: 88)
             .foregroundStyle(on ? Color.white : Dawn.ink)
-            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(on ? Dawn.ink : .clear))
-            .modifier(Glass(shape: RoundedRectangle(cornerRadius: 20, style: .continuous), fill: on ? 0 : 0.34))
+            .background(RoundedRectangle(cornerRadius: corner(20), style: .continuous).fill(on ? Dawn.ink : .clear))
+            .modifier(Glass(shape: RoundedRectangle(cornerRadius: corner(20), style: .continuous), fill: on ? 0 : 0.34))
             .scaleEffect(hover == t.id ? 1.03 : 1)
             .contentShape(Rectangle())
         }
@@ -533,7 +533,7 @@ struct PermissionStep: View {
         VStack(spacing: 24) {
             // The switch they are about to flip, as big as it feels
             ZStack(alignment: model.trusted ? .trailing : .leading) {
-                Capsule().fill(model.trusted ? Dawn.tangerine : Dawn.ink.opacity(0.14))
+                Pill().fill(model.trusted ? Dawn.tangerine : Dawn.ink.opacity(0.14))
                 Circle().fill(.white).padding(11).shadow(color: Dawn.ink.opacity(0.25), radius: 12, y: 6)
                     .overlay(Image(systemName: model.trusted ? "checkmark" : "hand.point.up.left.fill").font(.system(size: 46, weight: .heavy)).foregroundStyle(Dawn.ink))
             }
@@ -571,14 +571,14 @@ struct DoneStep: View {
                             ForEach(keys, id: \.self) { k in
                                 Text(k).font(.system(size: 21, weight: .bold)).foregroundStyle(.white)
                                     .frame(width: 44, height: 44)
-                                    .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Dawn.ink))
-                                    .overlay(alignment: .bottom) { Capsule().fill(.white.opacity(0.2)).frame(height: 2).padding(.horizontal, 9).padding(.bottom, 2) }
+                                    .slab(11)
+                                    .overlay(alignment: .bottom) { Pill().fill(.white.opacity(0.2)).frame(height: 2).padding(.horizontal, 9).padding(.bottom, 2) }
                             }
                         }
                         Text(name).font(.system(size: 17, weight: .bold).width(.expanded))
                     }
                     .frame(width: 190, height: 128)
-                    .modifier(Glass(shape: RoundedRectangle(cornerRadius: 26, style: .continuous), fill: 0.32))
+                    .modifier(Glass(shape: RoundedRectangle(cornerRadius: corner(26), style: .continuous), fill: 0.32))
                 }
             }
         }

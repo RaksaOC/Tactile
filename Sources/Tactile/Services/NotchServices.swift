@@ -43,6 +43,9 @@ final class NowPlaying: ObservableObject {
         duration = 244; position = 81; positionDate = Date(); source = "Music"
     }
 
+    /// For the pictures: the song stops.
+    func quiet() { isPlaying = false }
+
     private func running(_ bundle: String) -> Bool {
         !NSRunningApplication.runningApplications(withBundleIdentifier: bundle).isEmpty
     }
@@ -356,11 +359,11 @@ final class HUDFeed {
 
     private func poll() {
         if let v = SystemVolume.get() {
-            if let l = lastVolume, abs(v - l) > 0.004 { onChange?(.volume, v, v < 0.001) }
+            if let l = lastVolume, abs(v - l) > 0.004 { Haptics.play(.volume); onChange?(.volume, v, v < 0.001) }
             lastVolume = v
         }
         if let b = DisplayBrightness.get() {
-            if let l = lastBrightness, abs(b - l) > 0.004 { onChange?(.brightness, b, false) }
+            if let l = lastBrightness, abs(b - l) > 0.004 { if abs(b - l) > 0.03 { Haptics.play(.volume) }; onChange?(.brightness, b, false) }
             lastBrightness = b
         }
         if let k = KeyboardBacklight.get() {

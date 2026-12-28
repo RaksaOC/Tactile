@@ -117,11 +117,11 @@ final class WidgetFeed: ObservableObject {
     func build() -> WidgetSnapshot {
         let c = ConfigStore.shared.config, st = StatsSampler.shared, lab = StorageLab.shared, ports = PortMonitor.shared, net = NetworkLab.shared, awake = AwakeController.shared, timer = FocusTimer.shared, song = NowPlaying.shared
         var s = WidgetSnapshot()
-        s.key = key; s.look = c.widgetLook
+        s.key = key; s.look = c.widgetLook; s.tint = LookBook.shared.palette.tone.hex
         s.total = lab.total; s.free = lab.free
         s.groups = lab.groups.prefix(8).map { .init(name: $0.name, bytes: $0.bytes) }
         s.piles = PileKind.allCases.compactMap { k in let p = lab.pile(k); return p.isEmpty ? nil : .init(id: k.rawValue, name: k.label, symbol: k.symbol, count: p.count, bytes: p.reduce(0) { $0 + $1.bytes }) }
-        s.cpu = st.cpu; s.gpu = st.gpu; s.memUsed = st.memUsed; s.memTotal = st.memTotal; s.cpuHistory = st.cpuHistory; s.gpuHistory = st.gpuHistory
+        s.cpu = st.cpu; s.gpu = st.gpu; s.memUsed = st.memUsed; s.memTotal = st.memTotal; s.cpuHistory = Array(st.cpuHistory.suffix(24)); s.gpuHistory = Array(st.gpuHistory.suffix(24))
         s.heat = st.thermal.soc; s.heatMax = st.thermal.socMax; s.ssdHeat = st.thermal.ssd; s.fans = st.thermal.fans.map(\.actual); s.watts = st.thermal.systemWatts
         let b = ports.battery
         s.percent = b.percent; s.charging = b.charging; s.plugged = b.external; s.health = b.health; s.cycles = b.cycles
@@ -203,7 +203,7 @@ struct MacWidgetsPage: View {
                         Button { store.config.widgetLook = l; WidgetFeed.shared.lookChanged() } label: {
                             HStack(spacing: 8) { WidgetBack(kind: .storage, look: l).frame(width: 22, height: 22).clipShape(Circle()).overlay(Circle().strokeBorder(.black.opacity(0.15))); Text(l.label) }
                         }
-                        .buttonStyle(InkPill(fill: store.config.widgetLook == l ? Dawn.ink : .white.opacity(0.6), text: store.config.widgetLook == l ? .white : Dawn.ink))
+                        .buttonStyle(InkPill(fill: store.config.widgetLook == l ? Dawn.ink : Dawn.row, text: store.config.widgetLook == l ? .white : Dawn.text))
                         .accessibilityAddTraits(store.config.widgetLook == l ? .isSelected : [])
                     }
                 }
@@ -214,7 +214,7 @@ struct MacWidgetsPage: View {
                     }
                 }
             }
-            .foregroundStyle(Dawn.ink).padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 28)
+            .foregroundStyle(Dawn.text).padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 28)
         }
         .onAppear { if !Self.demo { snap = feed.build() } }
     }
@@ -224,7 +224,7 @@ struct MacWidgetsPage: View {
             WidgetFace(kind: k, size: z, snapshot: snap, look: store.config.widgetLook)
                 .padding(16).frame(width: z.points.width, height: z.points.height)
                 .background(WidgetBack(kind: k, look: store.config.widgetLook))
-                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: corner(24), style: .continuous))
                 .shadow(color: Dawn.ink.opacity(0.16), radius: 10, y: 5)
                 .allowsHitTesting(false)
             HStack(spacing: 5) { if feed.installed.contains(k) { Image(systemName: "checkmark.circle.fill") }; Text(k.title) }.font(.system(size: 12, weight: .semibold)).opacity(0.75)

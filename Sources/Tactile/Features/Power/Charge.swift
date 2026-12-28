@@ -365,17 +365,17 @@ struct ChargeBar: View {
             let w = g.size.width - 12, h = g.size.height
             let x = { (p: Double) in w * p / 100 }
             ZStack(alignment: .leading) {
-                RoundedRectangle(cornerRadius: h * 0.32, style: .continuous).fill((onInk ? Color.white : Dawn.ink).opacity(0.1)).frame(width: w)
-                Capsule().fill((onInk ? Color.white : Dawn.ink).opacity(0.25)).frame(width: 5, height: h * 0.36).offset(x: w + 4)
-                RoundedRectangle(cornerRadius: h * 0.32, style: .continuous).fill(LinearGradient(colors: [Dawn.tangerine, Dawn.amber], startPoint: .leading, endPoint: .trailing))
+                RoundedRectangle(cornerRadius: corner(h * 0.32), style: .continuous).fill((onInk ? Color.white : Dawn.text).opacity(0.1)).frame(width: w)
+                Pill().fill((onInk ? Color.white : Dawn.text).opacity(0.25)).frame(width: 5, height: h * 0.36).offset(x: w + 4)
+                RoundedRectangle(cornerRadius: corner(h * 0.32), style: .continuous).fill(LinearGradient(colors: [Dawn.tangerine, Dawn.amber], startPoint: .leading, endPoint: .trailing))
                     .frame(width: w).mask(alignment: .leading) { Rectangle().frame(width: max(x(Double(percent)), 6)) }
                 if charging { Image(systemName: "bolt.fill").font(.system(size: h * 0.4, weight: .black)).foregroundStyle(Dawn.ink).offset(x: max(x(Double(percent)) - h * 0.55, 6)) }
                 if on {
                     // the marker
                     ZStack {
-                        Capsule().fill(onInk ? Dawn.cream : Dawn.ink).frame(width: dragging ? 8 : 6, height: h + 14)
+                        Pill().fill(onInk ? Dawn.cream : Dawn.text).frame(width: dragging ? 8 : 6, height: h + 14)
                         Text("\(Int(limit))%").font(.system(size: 12, weight: .black).width(.expanded)).monospacedDigit().foregroundStyle(Dawn.ink).fixedSize()
-                            .padding(.horizontal, 8).padding(.vertical, 3).background(Capsule().fill(Dawn.cream)).offset(y: -h / 2 - 18)
+                            .padding(.horizontal, 8).padding(.vertical, 3).background(Pill().fill(Dawn.cream)).offset(y: -h / 2 - 18)
                     }
                     .frame(width: 44).contentShape(Rectangle()).offset(x: x(limit) - 22)
                 }
@@ -427,7 +427,7 @@ struct ChargePage: View {
                     BigValue(value: "\(b.percent)", unit: "%").fixedSize()
                     VStack(alignment: .leading, spacing: 3) {
                         Text(s.0).font(.system(size: 17, weight: .bold))
-                        Text(s.1).font(.system(size: 12.5)).foregroundStyle(.white.opacity(0.65))
+                        Text(s.1).font(.system(size: 12.5)).foregroundStyle(.white.faint(0.65))
                     }
                     .padding(.top, 6)
                     Spacer()
@@ -479,14 +479,14 @@ struct ChargePage: View {
     }
 
     private func fact(_ symbol: String, _ text: String) -> some View {
-        HStack(spacing: 5) { Image(systemName: symbol).foregroundStyle(Dawn.amber); Text(text).monospacedDigit() }.font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.75)).padding(.leading, 6)
+        HStack(spacing: 5) { Image(systemName: symbol).foregroundStyle(Dawn.amber); Text(text).monospacedDigit() }.font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.faint(0.75)).padding(.leading, 6)
     }
 
     private func day(_ d: Int) -> some View {
         let on = store.config.charge.fullByDays.contains(d)
         return Button { if on { store.config.charge.fullByDays.removeAll { $0 == d } } else { store.config.charge.fullByDays.append(d) } } label: {
-            Text(Calendar.current.veryShortWeekdaySymbols[d - 1]).font(.system(size: 12, weight: .bold)).foregroundStyle(on ? .white : Dawn.ink)
-                .frame(width: 28, height: 28).background(Circle().fill(on ? Dawn.tangerine : Dawn.ink.opacity(0.08)))
+            Text(Calendar.current.veryShortWeekdaySymbols[d - 1]).font(.system(size: 12, weight: .bold)).foregroundStyle(on ? Dawn.on(Dawn.tangerine) : Dawn.text)
+                .frame(width: 28, height: 28).background(Circle().fill(on ? Dawn.tangerine : Dawn.text.opacity(0.08)))
         }
         .buttonStyle(.plain).accessibilityLabel(Calendar.current.weekdaySymbols[d - 1]).accessibilityAddTraits(on ? .isSelected : [])
     }

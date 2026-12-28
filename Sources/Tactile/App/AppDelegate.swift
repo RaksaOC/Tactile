@@ -87,11 +87,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         ClipboardHistory.shared.saveNow()
         MixerController.shared.shutdown()
         ChargeController.shared.shutdown()
+        FanController.shared.shutdown()
+        WallpaperController.shared.shutdown()
+        RingLight.shared.shutdown()
+        HapticPlayer.shared.stop()
     }
 
     // MARK: Hardware features
 
     private func startHardwareFeatures() {
+        LookController.shared.start()
         PortMonitor.shared.start()
         NowPlaying.shared.start()
         HUDFeed.shared.start()
@@ -126,6 +131,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         MixerController.shared.start()
         LauncherController.shared.start()
         SwitcherController.shared.start()
+        FanController.shared.start()
+        WallpaperController.shared.start()
+        RingLight.shared.start()
+        AgentWatch.shared.start()
+        Alive.shared.prepare() // ready before the first panel
+        Updates.shared.start()
         WidgetsController.shared.start()
         WidgetFeed.shared.start()
         AwakeController.shared.$engaged.combineLatest(AwakeController.shared.$session.map { $0 != nil })

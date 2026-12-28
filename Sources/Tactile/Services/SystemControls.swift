@@ -249,22 +249,20 @@ enum KeySender {
 // MARK: - Haptics
 
 enum Haptics {
-    private static var useFallback = false
-
-    static func tick() { fire(id: 2, fallback: .alignment) }
-    static func click() { fire(id: 6, fallback: .levelChange) }
-    /// Pulses used by the haptic tools; these ignore the control pad's haptics setting.
-    static func weak() { fire(id: 2, fallback: .alignment, force: true) }
-    static func strong() { fire(id: 6, fallback: .levelChange, force: true) }
-    static func medium() { fire(id: 4, fallback: .generic, force: true) }
-
-    private static func fire(id: Int32, fallback: NSHapticFeedbackManager.FeedbackPattern, force: Bool = false) {
-        guard force || ConfigStore.shared.config.haptics else { return }
-        InputActivity.lastHapticTime = CACurrentMediaTime()
-        if !useFallback, hp_haptic(id) == 0 { return }
-        useFallback = true
-        NSHapticFeedbackManager.defaultPerformer.perform(fallback, performanceTime: .now)
+    /// Something happened that the person may have given a pattern.
+    static func play(_ e: HapticEvent) {
+        let c = ConfigStore.shared.config
+        if e.needsSwitch, !c.gestures.enabled { return }
+        if [.padButton, .padEdge, .padShape, .detent].contains(e), !c.haptics { return }
+        play(c.gestures[e])
     }
+    static func play(_ p: HapticPattern) { HapticPlayer.shared.play(p.pulses(ConfigStore.shared.config.gestures.mine)) }
+
+    static func tick() { play(.detent) }
+    /// Single pulses for the haptic tools; these ignore the settings.
+    static func weak() { HapticPlayer.shared.play([Pulse(id: HapticPattern.tick, gap: 0)]) }
+    static func medium() { HapticPlayer.shared.play([Pulse(id: HapticPattern.mid, gap: 0)]) }
+    static func strong() { HapticPlayer.shared.play([Pulse(id: HapticPattern.firm, gap: 0)]) }
 }
 
 // MARK: - Action runner
@@ -310,6 +308,7 @@ enum ActionRunner {
         case .navigateBack: KeySender.press(33, flags: .maskCommand)
         case .navigateForward: KeySender.press(30, flags: .maskCommand)
         case .launcher: LauncherController.shared.toggle()
+        case .ringLight: RingLight.shared.toggle()
         case .chargeFull: ChargeController.shared.chargeFull()
         case .switcher: SwitcherController.shared.toggle()
         }

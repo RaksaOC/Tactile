@@ -10,7 +10,7 @@ enum FeatureTest {
 
     static func run() -> Int32 {
         _ = NSApplication.shared
-        sums(); search(); keys(); switching(); charging(); chargeLoop(); sound()
+        sums(); search(); keys(); switching(); charging(); chargeLoop(); sound(); StyleTest.run { check($0, $1, $2) }
         print("\(passed) passed, \(failed) failed")
         return failed == 0 ? 0 : 1
     }
@@ -109,6 +109,7 @@ enum FeatureTest {
         // The keys as macOS sends them, through the same door.
         let s = SwitcherController.shared, tap = KeyTap.shared, store = ConfigStore.shared
         func press(_ key: Int, _ flags: CGEventFlags, _ type: CGEventType = .keyDown) -> Bool { let e = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(key), keyDown: type != .keyUp)!; e.flags = flags; return type == .flagsChanged ? s.key(type, e) : tap.handle(type, e) }
+        store.config.switcher = SwitcherConfig() // not what is chosen on this Mac
         tap.set("switcher") { s.key($0, $1) }
         check("switcher: Tab alone is left", !press(48, [])); check("switcher: ⌃⌥Tab is left", !press(48, [.maskAlternate, .maskControl])); check("switcher: ⌘Tab is left", !press(48, .maskCommand)); check("switcher: accents still type", !press(50, .maskAlternate))
         store.config.switcher.enabled = false; check("switcher: off", !press(48, .maskAlternate)); store.config.switcher.enabled = true

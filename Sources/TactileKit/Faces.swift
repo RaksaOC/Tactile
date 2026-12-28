@@ -37,7 +37,7 @@ public struct WidgetBack: View {
             GeometryReader { g in
                 let w = max(g.size.width, g.size.height)
                 ZStack {
-                    c == Dawn.sky ? Color(red: 0.5, green: 0.8, blue: 1) : Color(red: 1, green: 0.62, blue: 0.3)
+                    c == Dawn.sky ? Color(red: 0.5, green: 0.8, blue: 1) : (LookBook.shared.palette.tone.hex == "#FF5A1F" ? Color(red: 1, green: 0.62, blue: 0.3) : LookBook.shared.palette.tone.mix(Tone(1, 1, 1), 0.3).color)
                     spot(c == Dawn.sky ? Dawn.sky : Dawn.tangerine, 1, 0, w * 0.75, g)
                     spot(c == Dawn.sky ? .white : Dawn.amber, 0.1, 1, w * 0.7, g)
                     spot(Dawn.cream, 0.35, 0.3, w * 0.5, g)

@@ -14,6 +14,8 @@ final class CameraHub: NSObject, ObservableObject, AVCaptureVideoDataOutputSampl
     let session = AVCaptureSession()
     @Published private(set) var denied = false
     @Published private(set) var active = false
+    /// The notch mirror was asked for since the notch opened.
+    @Published var wanted = false
 
     private var users = Set<String>()
     private var configured = false

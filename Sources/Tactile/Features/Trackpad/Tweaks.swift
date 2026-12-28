@@ -121,96 +121,112 @@ final class TweakStore: ObservableObject {
 
 // MARK: - Gesture haptics
 
-enum HapticStrength: String, Codable, CaseIterable, Identifiable {
-    case off, light, medium, strong
-    var id: String { rawValue }
-    var label: String { rawValue.capitalized }
-    func fire() {
-        switch self {
-        case .off: break
-        case .light: Haptics.weak()
-        case .medium: Haptics.medium()
-        case .strong: Haptics.strong()
-        }
-    }
-}
-
-struct GestureHapticsConfig: Codable, Equatable {
-    var enabled = false
-    var swipeUp: HapticStrength = .medium      // Mission Control
-    var swipeDown: HapticStrength = .medium    // App Exposé
-    var swipeSideways: HapticStrength = .medium   // switch Space / full-screen app
-    var pinch: HapticStrength = .medium        // Launchpad / Apps
-    var spread: HapticStrength = .medium       // Show Desktop
-    var spaceChanged: HapticStrength = .off
-    var appSwitched: HapticStrength = .off
-    var scrollTicks: HapticStrength = .off
-    var scrollTickSpacing: Double = 0.08
-    var swipeDistance: Double = 0.16
-}
-
-/// Watches raw trackpad touches for system gestures and answers them with a tap,
-/// like a detent: Mission Control, App Exposé, Spaces, Launchpad, Show Desktop, and scroll ticks.
+/// Watches the trackpad and answers what fingers do with the pattern chosen for it, and gives the pad its texture.
 final class GestureHaptics {
     static let shared = GestureHaptics()
 
-    private struct Track { var start: CGPoint; var startSpread: Double; var fired: Bool }
+    private struct Track { var start: CGPoint; var startSpread: Double; var fired: Bool; var at: Double; var most: Int }
     private var track: Track?
     private var scrollAnchor: CGFloat?
+    private var fingers = 0
+    private var walker = TextureWalker()
+    private var lastFrame = 0.0
     private var observers: [NSObjectProtocol] = []
+    private var monitors: [Any] = []
+    private var dragging = false
+    private var plugged: Bool?
     private var cancellables = Set<AnyCancellable>()
     private var config: GestureHapticsConfig { ConfigStore.shared.config.gestures }
 
     func start() {
         MultitouchMonitor.shared.onGestureFrame = { [weak self] t in self?.frame(t) }
         let ws = NSWorkspace.shared.notificationCenter
-        observers.append(ws.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
-            guard let c = self?.config, c.enabled else { return }
-            c.spaceChanged.fire()
-        })
-        observers.append(ws.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in
-            guard let c = self?.config, c.enabled else { return }
-            c.appSwitched.fire()
-        })
-        ConfigStore.shared.$config.map(\.gestures).removeDuplicates().receive(on: RunLoop.main).sink { c in
-            MultitouchMonitor.shared.gestureListening = c.enabled
+        observers.append(ws.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { _ in Haptics.play(.space) })
+        observers.append(ws.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { _ in Haptics.play(.app) })
+        PortMonitor.shared.$battery.map(\.external).removeDuplicates().receive(on: RunLoop.main).sink { [weak self] on in
+            if let was = self?.plugged, was != on { Haptics.play(on ? .plugIn : .unplug) }
+            self?.plugged = on
         }.store(in: &cancellables)
+        ConfigStore.shared.$config.map(\.gestures).removeDuplicates().receive(on: RunLoop.main).sink { [weak self] c in
+            MultitouchMonitor.shared.gestureListening = c.enabled
+            HapticPlayer.shared.keepBeat(nil)
+            self?.listen(c.enabled)
+        }.store(in: &cancellables)
+    }
+
+    /// Clicks and drags, wherever they happen. Only that they happen is used, not what is clicked.
+    private func listen(_ on: Bool) {
+        if !on { monitors.forEach(NSEvent.removeMonitor); monitors = []; return }
+        guard monitors.isEmpty else { return }
+        let mask: NSEvent.EventTypeMask = [.leftMouseDown, .leftMouseUp, .rightMouseDown, .leftMouseDragged]
+        let hear: (NSEvent) -> Void = { [weak self] e in
+            guard let self, self.fingers > 0 else { return } // a mouse click has nothing to do with the trackpad
+            switch e.type {
+            case .leftMouseDown: self.dragging = false; Haptics.play(.press)
+            case .rightMouseDown: Haptics.play(.rightClick)
+            case .leftMouseDragged: if !self.dragging { self.dragging = true; Haptics.play(.dragStart) }
+            case .leftMouseUp: Haptics.play(self.dragging ? .dragDrop : .release); self.dragging = false
+            default: break
+            }
+        }
+        if let m = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: hear) { monitors.append(m) }
+        if let m = NSEvent.addLocalMonitorForEvents(matching: mask, handler: { hear($0); return $0 }) { monitors.append(m) }
     }
 
     private func frame(_ touches: [PadTouch]) {
         let c = config
         guard c.enabled else { return }
+        let now = CACurrentMediaTime(), dt = now - lastFrame
+        lastFrame = now
         let down = touches.filter(\.isDown)
+        if down.count > fingers { if down.count == 1 { Haptics.play(.touch) } else if down.count == 2 { Haptics.play(.twoTouch) } }
+        if down.count != fingers { walker.lift(); fingers = down.count }
+        feel(down, c, dt)
+        gestures(down, c, now)
+    }
+
+    private func feel(_ down: [PadTouch], _ c: GestureHapticsConfig, _ dt: Double) {
+        let on = c.texture != .off && (down.count == 1 || (down.count == 2 && c.textureTwoFingers))
+        if let beat = c.texture.beat {
+            HapticPlayer.shared.keepBeat(on ? beat / max(c.textureSpacing > 1 ? 1 / c.textureSpacing : 2 - c.textureSpacing, 0.3) : nil, c.textureStrength > 0.7 ? HapticPattern.firm : c.textureStrength > 0.35 ? HapticPattern.mid : HapticPattern.tick)
+            return
+        }
+        guard on, let t = down.first else { return }
+        let p = CGPoint(x: t.x * MultitouchMonitor.shared.aspect, y: t.y)
+        if let id = walker.move(to: p, dt: dt, texture: c.texture, spacing: c.textureSpacing, strength: c.textureStrength) { HapticPlayer.shared.bump(id) }
+    }
+
+    private func gestures(_ down: [PadTouch], _ c: GestureHapticsConfig, _ now: Double) {
         let aspect = Double(MultitouchMonitor.shared.aspect)
         if down.count >= 3 {
             let cx = down.map(\.x).reduce(0, +) / CGFloat(down.count)
             let cy = down.map(\.y).reduce(0, +) / CGFloat(down.count)
             let spread = down.map { hypot(Double($0.x - cx) * aspect, Double($0.y - cy)) }.reduce(0, +) / Double(down.count)
-            if track == nil { track = Track(start: CGPoint(x: cx, y: cy), startSpread: max(spread, 0.001), fired: false) }
+            if track == nil || track!.most < down.count && !track!.fired {
+                track = Track(start: CGPoint(x: cx, y: cy), startSpread: max(spread, 0.001), fired: false, at: track?.at ?? now, most: down.count)
+            }
             guard var t = track, !t.fired else { return }
             let dx = Double(cx - t.start.x) * aspect, dy = Double(cy - t.start.y)
             let ratio = spread / t.startSpread
             if down.count >= 4, ratio < 0.62 {
-                c.pinch.fire(); t.fired = true
+                Haptics.play(.pinch); t.fired = true
             } else if down.count >= 4, ratio > 1.55 {
-                c.spread.fire(); t.fired = true
+                Haptics.play(.spread); t.fired = true
             } else if max(abs(dx), abs(dy)) > c.swipeDistance {
-                if abs(dy) > abs(dx) { (dy > 0 ? c.swipeUp : c.swipeDown).fire() } else { c.swipeSideways.fire() }
+                Haptics.play(abs(dy) > abs(dx) ? (dy > 0 ? .swipeUp : .swipeDown) : (dx > 0 ? .swipeRight : .swipeLeft))
                 t.fired = true
             }
             track = t
             scrollAnchor = nil
-        } else if down.count == 2, track == nil, c.scrollTicks != .off {
+        } else if down.count == 2, track == nil, c[.scroll] != .off {
             let cy = (down[0].y + down[1].y) / 2
             if let a = scrollAnchor {
-                if abs(cy - a) >= CGFloat(c.scrollTickSpacing) {
-                    c.scrollTicks.fire()
-                    scrollAnchor = cy
-                }
+                if abs(cy - a) >= CGFloat(c.scrollTickSpacing) { Haptics.play(.scroll); scrollAnchor = cy }
             } else {
                 scrollAnchor = cy
             }
         } else if down.count <= 1 {
+            if let t = track, !t.fired, t.most == 3, now - t.at < 0.3 { Haptics.play(.threeTap) }
             track = nil
             scrollAnchor = nil
         }
@@ -232,10 +248,10 @@ struct TweaksPage: View {
     var body: some View {
         PageForm(heroHeight: 90) {
             HStack(spacing: 20) {
-                Image(systemName: "hare.fill").font(.system(size: 34)).foregroundStyle(.orange)
+                Image(systemName: "hare.fill").font(.system(size: 34)).foregroundStyle(Dawn.tangerine)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("\(tweaks.enabled.count) of \(Tweak.all.count) speed-ups on").font(.system(size: 22, weight: .bold, design: .rounded)).foregroundStyle(.white)
-                    Text("Snappier macOS, plus a tap under your fingers for every gesture").font(.callout).foregroundStyle(.white.opacity(0.7))
+                    Text("Snappier macOS, plus a tap under your fingers for every gesture").font(.callout).foregroundStyle(.white.faint(0.7))
                 }
                 Spacer()
                 ForEach(Array(tweaks.pendingRestart).sorted(by: { $0.rawValue < $1.rawValue }), id: \.self) { r in
@@ -275,28 +291,8 @@ struct TweaksPage: View {
             }
 
             Section {
-                Toggle("Tap the trackpad for system gestures", isOn: $store.config.gestures.enabled)
-                strength("Swipe up (Mission Control)", $store.config.gestures.swipeUp)
-                strength("Swipe down (App Exposé)", $store.config.gestures.swipeDown)
-                strength("Swipe sideways (Spaces)", $store.config.gestures.swipeSideways)
-                strength("Pinch with four fingers (Apps)", $store.config.gestures.pinch)
-                strength("Spread four fingers (Show Desktop)", $store.config.gestures.spread)
-                strength("Two-finger scroll ticks", $store.config.gestures.scrollTicks)
-                if store.config.gestures.scrollTicks != .off {
-                    SliderRow(title: "Tick spacing", value: $store.config.gestures.scrollTickSpacing, range: 0.03...0.2) { String(format: "%.0f%% of the pad", $0 * 100) }
-                }
-                strength("Space changed", $store.config.gestures.spaceChanged)
-                strength("Switched app", $store.config.gestures.appSwitched)
-                SliderRow(title: "Swipe distance before the tap", value: $store.config.gestures.swipeDistance, range: 0.06...0.35) { String(format: "%.0f%%", $0 * 100) }
-            } header: { Text("Gesture haptics") } footer: {
-                Footnote("Three- and four-finger swipes get a click the moment they commit, like a detent. Haptics can only be felt while a finger is on the trackpad.")
+                LabeledContent("Taps and textures for every gesture") { Button("Haptics & Keyboard") { MainWindow.shared.show(.haptics) } }
             }
-        }
-    }
-
-    private func strength(_ title: String, _ b: Binding<HapticStrength>) -> some View {
-        Picker(title, selection: b) {
-            ForEach(HapticStrength.allCases) { Text($0.label).tag($0) }
         }
     }
 }

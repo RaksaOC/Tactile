@@ -450,7 +450,7 @@ struct PortsView: View {
                     } else if !p.connected {
                         Text(p.name)
                             .font(.system(size: 11, weight: .medium, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.35))
+                            .foregroundStyle(.white.faint(0.35))
                             .position(x: s.side < 0 ? laptop.minX - 54 : laptop.maxX + 54, y: y)
                     }
                 }
@@ -494,15 +494,15 @@ private struct LaptopTopView: View {
         GeometryReader { g in
             let w = g.size.width, h = g.size.height
             ZStack {
-                RoundedRectangle(cornerRadius: w * 0.035, style: .continuous)
+                RoundedRectangle(cornerRadius: corner(w * 0.035), style: .continuous)
                     .fill(LinearGradient(colors: [Color(white: 0.32), Color(white: 0.2)], startPoint: .top, endPoint: .bottom))
-                    .overlay(RoundedRectangle(cornerRadius: w * 0.035, style: .continuous).strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: corner(w * 0.035), style: .continuous).strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
                     .shadow(color: .black.opacity(0.6), radius: 30, y: 18)
                 // Hinge
-                Capsule().fill(Color.black.opacity(0.45)).frame(width: w * 0.8, height: h * 0.025).position(x: w / 2, y: h * 0.02)
+                Pill().fill(Color.black.opacity(0.45)).frame(width: w * 0.8, height: h * 0.025).position(x: w / 2, y: h * 0.02)
                 // Speaker grilles
                 ForEach([0.07, 0.93], id: \.self) { fx in
-                    RoundedRectangle(cornerRadius: 3).fill(Color.black.opacity(0.35))
+                    RoundedRectangle(cornerRadius: corner(3)).fill(Color.black.opacity(0.35))
                         .frame(width: w * 0.075, height: h * 0.52).position(x: w * fx, y: h * 0.33)
                 }
                 // Keyboard
@@ -510,7 +510,7 @@ private struct LaptopTopView: View {
                     ForEach(0..<6, id: \.self) { r in
                         HStack(spacing: w * 0.007) {
                             ForEach(0..<(r == 0 ? 16 : 14), id: \.self) { _ in
-                                RoundedRectangle(cornerRadius: 2).fill(Color.black.opacity(0.55))
+                                RoundedRectangle(cornerRadius: corner(2)).fill(Color.black.opacity(0.55))
                             }
                         }
                     }
@@ -518,9 +518,9 @@ private struct LaptopTopView: View {
                 .frame(width: w * 0.76, height: h * 0.5)
                 .position(x: w / 2, y: h * 0.33)
                 // Trackpad
-                RoundedRectangle(cornerRadius: w * 0.02, style: .continuous)
+                RoundedRectangle(cornerRadius: corner(w * 0.02), style: .continuous)
                     .fill(Color.white.opacity(0.06))
-                    .overlay(RoundedRectangle(cornerRadius: w * 0.02, style: .continuous).strokeBorder(Color.white.opacity(0.12)))
+                    .overlay(RoundedRectangle(cornerRadius: corner(w * 0.02), style: .continuous).strokeBorder(Color.white.opacity(0.12)))
                     .frame(width: w * 0.44, height: h * 0.32)
                     .position(x: w / 2, y: h * 0.78)
             }
@@ -545,10 +545,10 @@ private struct PortMarker: View {
                 .offset(x: CGFloat(side) * 34)
                 .transition(.move(edge: side < 0 ? .trailing : .leading).combined(with: .opacity))
             }
-            RoundedRectangle(cornerRadius: 3)
+            RoundedRectangle(cornerRadius: corner(3))
                 .fill(port.connected ? port.color : Color.black)
                 .frame(width: 10, height: port.kind == .hdmi ? 26 : port.kind == .sd ? 30 : port.kind == .headphone ? 12 : 20)
-                .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.white.opacity(0.3)))
+                .overlay(RoundedRectangle(cornerRadius: corner(3)).strokeBorder(Color.white.opacity(0.3)))
                 .shadow(color: port.connected ? port.color.opacity(glow ? 0.9 : 0.4) : .clear, radius: glow ? 12 : 5)
         }
         .onAppear {
@@ -557,7 +557,7 @@ private struct PortMarker: View {
     }
 
     private var plugHead: some View {
-        RoundedRectangle(cornerRadius: 4)
+        RoundedRectangle(cornerRadius: corner(4))
             .fill(Color(white: 0.85))
             .frame(width: 22, height: 14)
             .overlay(Image(systemName: port.symbol).font(.system(size: 8, weight: .bold)).foregroundStyle(port.color))
@@ -596,8 +596,8 @@ private struct PortCard: View {
         }
         .foregroundStyle(.white)
         .padding(14)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.07)))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(port.color.opacity(0.45)))
+        .background(RoundedRectangle(cornerRadius: corner(16), style: .continuous).fill(Color.white.opacity(0.07)))
+        .overlay(RoundedRectangle(cornerRadius: corner(16), style: .continuous).strokeBorder(port.color.opacity(0.45)))
     }
 }
 
@@ -618,8 +618,8 @@ private struct BatteryStrip: View {
             }
         }
         .padding(.vertical, 14)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white.opacity(0.06)))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.white.opacity(0.1)))
+        .background(RoundedRectangle(cornerRadius: corner(18), style: .continuous).fill(Color.white.opacity(0.06)))
+        .overlay(RoundedRectangle(cornerRadius: corner(18), style: .continuous).strokeBorder(Color.white.opacity(0.1)))
     }
 
     private func stat(_ icon: String, _ value: String, _ caption: String) -> some View {

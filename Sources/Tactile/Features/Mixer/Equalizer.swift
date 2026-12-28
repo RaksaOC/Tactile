@@ -107,7 +107,7 @@ struct EQCurve: View {
                 let i = held ?? min(max(Int(d.startLocation.x / w * 10), 0), 9)
                 held = i
                 let db = min(max(((0.5 - Double(d.location.y / h)) * (Equalizer.range * 2 + 4)).rounded(), -Equalizer.range), Equalizer.range)
-                if db != gains[i] { gains[i] = db; if db == 0 { Haptics.click() } }
+                if db != gains[i] { gains[i] = db; if db == 0 { Haptics.tick() } }
             }.onEnded { _ in held = nil })
             .onTapGesture(count: 2) { p in gains[min(max(Int(p.x / w * 10), 0), 9)] = 0 }
             .animation(.easeOut(duration: 0.12), value: held)

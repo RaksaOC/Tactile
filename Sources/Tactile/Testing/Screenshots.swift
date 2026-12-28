@@ -8,7 +8,7 @@ enum Screenshotter {
     static let quick = CommandLine.arguments.contains("--all-pages")
     /// `--only launcher,charge`: just these pages, then the launcher itself.
     static let only: [Page]? = CommandLine.arguments.firstIndex(of: "--only").map { i in CommandLine.arguments[min(i + 1, CommandLine.arguments.count - 1)].split(separator: ",").compactMap { Page(rawValue: String($0)) } }
-    static let pages: [Page] = only ?? (quick ? Page.allCases : [.overview, .launcher, .switcher, .charge, .mixer, .storage, .widgets, .windows, .mouse, .clipboard, .menuBar, .tweaks, .awake, .ports, .power, .motion, .hinge, .slap, .haptics, .network])
+    static let pages: [Page] = only ?? (quick ? Page.allCases : [.overview, .look, .wallpaper, .ring, .stats, .fans, .launcher, .switcher, .charge, .mixer, .storage, .widgets, .windows, .mouse, .clipboard, .menuBar, .tweaks, .awake, .ports, .power, .motion, .hinge, .slap, .haptics, .network])
 
     static func runIfRequested() {
         guard let i = CommandLine.arguments.firstIndex(of: "--screenshots"), i + 1 < CommandLine.arguments.count else { return }
@@ -25,18 +25,27 @@ enum Screenshotter {
         ConfigStore.shared.config.launcher.hotKey = .optSpace
         ConfigStore.shared.config.launcher.snippets = [Snippet(keyword: "addr", text: "12 Maple Street, Springfield"), Snippet(keyword: "sig", text: "Thanks,\nAlex\n{date}")]
         MixerController.demoConfig(&ConfigStore.shared.config.mixer)
+        // `--look FILE`: wear this look (the JSON of a Theme)
+        if let k = CommandLine.arguments.firstIndex(of: "--look"), k + 1 < CommandLine.arguments.count, let d = try? Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[k + 1])), let some = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+           let base = try? JSONSerialization.jsonObject(with: JSONEncoder().encode(Theme())) as? [String: Any], let all = try? JSONSerialization.data(withJSONObject: base.merging(some) { $1 }), let t = try? JSONDecoder().decode(Theme.self, from: all) { ConfigStore.shared.config.look = t }
+        ConfigStore.shared.config.fans.mode = .curve
+        ConfigStore.shared.config.gestures.enabled = true
+        ConfigStore.shared.config.gestures.texture = .ribs
+        ConfigStore.shared.config.menuBar.stats = [.cpu, .memory, .temperature]
+        if CommandLine.arguments.contains("--demo-update") { Updates.shared.loadDemo() }
+        if CommandLine.arguments.contains("--demo-effects") { ConfigStore.shared.config.alive = AliveConfig(enabled: true, style: .droplet) }
         let onlyOnboarding = CommandLine.arguments.contains("--onboarding-only")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { if onlyOnboarding { onboarding(0, dir) } else { step(0, dir) } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { if CommandLine.arguments.contains("--notch-only") { notch(0, dir) } else if onlyOnboarding { onboarding(0, dir) } else { step(0, dir) } }
     }
 
     private static func step(_ n: Int, _ dir: URL) {
-        guard n < pages.count else { MainWindow.shared.window?.close(); launcher(0, dir); return }
+        guard n < pages.count else { MainWindow.shared.window?.close(); if CommandLine.arguments.contains("--pages-only") { exit(0) }; launcher(0, dir); return }
         let page = pages[n]
         MainWindow.shared.show(page)
         MainWindow.shared.window?.setContentSize(NSSize(width: 1320, height: 860))
         // Give live pages time to fill their charts.
         DispatchQueue.main.asyncAfter(deadline: .now() + (quick ? 1.3 : 3.5)) {
-            if let w = MainWindow.shared.window { save(w, dir.appendingPathComponent("\(page.rawValue).png")) }
+            if let w = MainWindow.shared.window { save(w, dir.appendingPathComponent("\(page.rawValue).png"), sharp: CommandLine.arguments.contains("--sharp")) }
             step(n + 1, dir)
         }
     }
@@ -76,7 +85,7 @@ enum Screenshotter {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         for look in WidgetLook.allCases { for k in WidgetFaceKind.allCases { for z in k.sizes {
             let r = ImageRenderer(content: WidgetFace(kind: k, size: z, snapshot: .sample, look: look).padding(16).frame(width: z.points.width, height: z.points.height)
-                .background(WidgetBack(kind: k, look: look)).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous)).environment(\.colorScheme, look == .ink ? .dark : .light))
+                .background(WidgetBack(kind: k, look: look)).clipShape(RoundedRectangle(cornerRadius: corner(24), style: .continuous)).environment(\.colorScheme, look == .ink ? .dark : .light))
             r.scale = 2
             if let i = r.cgImage { try? NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("\(look.rawValue)-\(k.rawValue)-\(z.rawValue).png")) }
         } } }
@@ -120,14 +129,25 @@ enum Screenshotter {
             ("notch-music", { m.state = .closed; m.activity = nil }),
             ("notch-airpods", { m.state = .closed; m.activity = .device("airpodspro", "AirPods Pro", [DeviceBattery(label: "Left", percent: 56), DeviceBattery(label: "Right", percent: 63), DeviceBattery(label: "Case", percent: 45)], true) }),
             ("notch-charger", { m.state = .closed; m.activity = .port("bolt.fill", "140 W charger", "28.0 V · 5.00 A", true) }),
-            ("notch-open", { m.activity = nil; m.tab = .home; m.state = .open }),
-            ("notch-tools", { m.tab = .tools; m.state = .open }),
+            ("notch-open", { m.activity = nil; m.tab = "home"; m.state = .open }),
+            ("notch-tools", { m.tab = "tools"; m.state = .open }),
+            ("notch-camera", { m.tab = "mirror"; m.state = .open }),
+            ("agents-one", { AgentWatch.shared.loadDemo(1); m.tab = "agents"; m.state = .open }),
+            ("agents-many", { AgentWatch.shared.loadDemo(); m.tab = "agents"; m.state = .open }),
+            ("agents-closed", { m.state = .closed; NowPlaying.shared.quiet() }),
+            ("agents-closed-one", { AgentWatch.shared.loadDemo(1) }),
+            ("agents-music", { AgentWatch.shared.loadDemo(); NowPlaying.shared.loadDemo() }),
+            ("agents-done", { m.activity = .agent(AgentWatch.shared.runs.last { $0.state == .working }!, .idle) }),
+            ("notch-own", { m.activity = nil; var c = ConfigStore.shared.config.notch; c.tabs = [NotchPageSpec(id: "a", symbol: "bolt.fill", blocks: [.music, .buttons, .clipboard]), NotchPageSpec(id: "b", symbol: "star.fill", blocks: [.layouts, .timer])]; c.openWidth = 860; c.openHeight = 240; ConfigStore.shared.config.notch = c; m.tab = "a"; m.state = .open }),
+            ("notch-own2", { m.tab = "b"; ConfigStore.shared.config.notch.openWidth = 460 }),
+            ("notch-idle", { NowPlaying.shared.quiet(); var c = ConfigStore.shared.config.notch; c.left = .time; c.right = .processor; c.extraWidth = 180; ConfigStore.shared.config.notch = c; m.state = .closed; m.activity = nil }),
         ]
         guard n < shots.count, let panel = NotchController.shared.panel else {
+            if CommandLine.arguments.contains("--notch-only") { exit(0) }
             onboarding(0, dir)
             return
         }
-        NowPlaying.shared.loadDemo()
+        if n == 0 { NowPlaying.shared.loadDemo() }
         shots[n].1()
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
             save(panel, dir.appendingPathComponent("\(shots[n].0).png"), trim: true)

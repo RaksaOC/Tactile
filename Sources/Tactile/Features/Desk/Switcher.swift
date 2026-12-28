@@ -96,8 +96,8 @@ final class SwitcherController: ObservableObject {
             return
         }
         switch s {
-        case .next: brain.move(1)
-        case .back: brain.move(-1)
+        case .next: brain.move(1); Haptics.play(.switcher)
+        case .back: brain.move(-1); Haptics.play(.switcher)
         case .up: brain.jump(-1, centres: grid.centres)
         case .down: brain.jump(1, centres: grid.centres)
         case .cancel: cancel()
@@ -208,6 +208,7 @@ final class SwitcherController: ObservableObject {
             p.contentView = NSHostingView(rootView: SwitcherView(switcher: self))
             fit(p, s.visibleFrame)
             p.orderFrontRegardless()
+            Alive.shared.open(p)
         }
         clicks = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in self?.cancel() }
     }
@@ -236,7 +237,7 @@ final class SwitcherController: ObservableObject {
         active = false; ready = false; showing = false; run += 1
         watch?.invalidate(); watch = nil
         if let clicks { NSEvent.removeMonitor(clicks) }; clicks = nil
-        for p in panels { p.orderOut(nil); p.contentView = nil }
+        for p in panels { p.leave { [weak self, weak p] in if self?.showing != true { p?.contentView = nil } } }
         spots = []
         if config.enabled, config.otherSpaces || config.fullScreen { WindowFinder.shared.lookFurther() }
     }
@@ -337,7 +338,7 @@ private struct SwitchTile: View {
         VStack(spacing: 6) {
             ZStack {
                 if big, let image {
-                    Image(nsImage: image).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous)).shadow(color: .black.opacity(0.25), radius: 5, y: 2)
+                    Image(nsImage: image).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: corner(9), style: .continuous)).shadow(color: .black.opacity(0.25), radius: 5, y: 2)
                 } else if let icon = window.icon {
                     Image(nsImage: icon).resizable().interpolation(.high).scaledToFit().frame(maxWidth: 84, maxHeight: 84)
                 }
@@ -346,14 +347,14 @@ private struct SwitchTile: View {
             HStack(spacing: 6) {
                 if big, image != nil, let icon = window.icon { Image(nsImage: icon).resizable().frame(width: 20, height: 20) }
                 Text(window.name).font(.system(size: 12, weight: .semibold)).lineLimit(1).truncationMode(.tail)
-                if let n = window.screen { Text("\(n)").font(.system(size: 9.5, weight: .bold, design: .rounded)).foregroundStyle(.secondary).padding(.horizontal, 5).frame(height: 14).overlay(RoundedRectangle(cornerRadius: 3.5).strokeBorder(.secondary, lineWidth: 1.2)).help("Screen \(n)") }
+                if let n = window.screen { Text("\(n)").font(.system(size: 9.5, weight: .bold, design: .rounded)).foregroundStyle(.secondary).padding(.horizontal, 5).frame(height: 14).overlay(RoundedRectangle(cornerRadius: corner(3.5)).strokeBorder(.secondary, lineWidth: 1.2)).help("Screen \(n)") }
                 if let b = window.badge { Image(systemName: b).font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary) }
             }
             .frame(height: 20)
         }
         .padding(10).frame(width: size.width, height: size.height)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(on ? Dawn.tangerine.opacity(0.42) : .clear))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(on ? Dawn.tangerine : .clear, lineWidth: 2))
+        .background(RoundedRectangle(cornerRadius: corner(18), style: .continuous).fill(on ? Dawn.tangerine.opacity(0.42) : .clear))
+        .overlay(RoundedRectangle(cornerRadius: corner(18), style: .continuous).strokeBorder(on ? Dawn.tangerine : .clear, lineWidth: 2))
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore).accessibilityLabel("\(window.app), \(window.name)").accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
@@ -377,8 +378,8 @@ struct SwitcherPage: View {
                 }
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 10) {
                     ForEach(keys, id: \.0) { k, name in
-                        HStack { Text(k).fontWeight(.semibold); Spacer(minLength: 4); Text(name).font(.system(size: 11)).foregroundStyle(.white.opacity(0.55)) }
-                            .font(.system(size: 12.5)).lineLimit(1).padding(.horizontal, 12).frame(height: 32).background(Capsule().fill(.white.opacity(0.1)))
+                        HStack { Text(k).fontWeight(.semibold); Spacer(minLength: 4); Text(name).font(.system(size: 11)).foregroundStyle(.white.faint(0.55)) }
+                            .font(.system(size: 12.5)).lineLimit(1).padding(.horizontal, 12).frame(height: 32).background(Pill().fill(.white.opacity(0.1)))
                     }
                 }
             }
