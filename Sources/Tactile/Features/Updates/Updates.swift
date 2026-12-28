@@ -122,7 +122,7 @@ struct UpdateRows: View {
     var body: some View {
         Section("Updates") {
             Toggle("Look for new versions", isOn: $store.config.updates.check)
-            LabeledContent("Tactile \(ConfigStore.pretend ? "1.4.0" : Updates.current.description)") {
+            LabeledContent("Tactile \(ConfigStore.pretend ? "1.5.0" : Updates.current.description)") {
                 if let r = updates.offer { HStack(spacing: 10) { Text("\(r.version.description) is here"); UpdateButtons() } }
                 else {
                     HStack(spacing: 10) {

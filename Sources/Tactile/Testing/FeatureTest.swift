@@ -10,7 +10,7 @@ enum FeatureTest {
 
     static func run() -> Int32 {
         _ = NSApplication.shared
-        sums(); search(); keys(); switching(); charging(); chargeLoop(); sound(); StyleTest.run { check($0, $1, $2) }
+        sums(); search(); keys(); switching(); charging(); lowBattery(); pages(); board(); chargeLoop(); sound(); StyleTest.run { check($0, $1, $2) }
         print("\(passed) passed, \(failed) failed")
         return failed == 0 ? 0 : 1
     }
@@ -176,6 +176,46 @@ enum FeatureTest {
         s.config.charge.limit = 70; s.config.charge.enabled = true; wait(1.2); c.chargeFull(); wait(0.8); c.shutdown(); check("quitting puts it back", mac.now.limit == 70, mac.log)
         c.cancelRun(); wait(0.8); s.config.charge.enabled = false; wait(1.2); check("off: 100", mac.now.effective == 100, mac.log)
         let n = mac.log.count; c.update(); wait(0.6); check("then leaves it alone", mac.log.count == n)
+    }
+
+    private static func board() {
+        let all = FeatureBoard.all; var c = Config()
+        check("board: ids once, pictures exist", Set(all.map(\.id)).count == all.count && all.allSatisfy { NSImage(systemSymbolName: $0.symbol, accessibilityDescription: nil) != nil }, all.filter { NSImage(systemSymbolName: $0.symbol, accessibilityDescription: nil) == nil }.map(\.symbol))
+        for f in all {
+            var x = Config(); f.set(&x, true); let on = f.get(x), n = FeatureBoard.on(x); f.set(&x, false)
+            check("board: \(f.id) switches alone", on && !f.get(x) && FeatureBoard.on(x) == n - 1, n)
+        }
+        c.fans.mode = .steady; c.hinge.creak = true
+        let before = c, was = all.filter { $0.get(c) }.map(\.id)
+        FeatureBoard.allOff(&c); check("board: all off", FeatureBoard.on(c) == 0 && c.fans.mode == .auto && FeatureBoard.resting(c).map(\.id) == was, c.rest)
+        var hand = c; let slap = all.first { $0.id == "slap" }!, knock = all.first { $0.id == "knock" }!
+        FeatureBoard.set(slap, true, &hand); FeatureBoard.set(slap, false, &hand); FeatureBoard.set(knock, true, &hand); FeatureBoard.allOff(&hand)
+        check("board: off by hand stays off, twice off forgets nothing", Set(FeatureBoard.resting(hand).map(\.id)) == Set(was).subtracting(["slap"]).union(["knock"]), hand.rest)
+        FeatureBoard.allOff(&hand); check("board: nothing on, nothing changes", FeatureBoard.resting(hand).count == was.count, hand.rest)
+        FeatureBoard.backOn(&c); c.rest = before.rest; check("board: back as it was", c == before, all.filter { $0.get(c) }.map(\.id))
+        for n in 1...4 { let l = FeatureBoard.columns(n); check("board: \(n) columns hold every group", l.flatMap { $0 }.sorted() == Array(FeatureBoard.groups.indices) && l.allSatisfy { !$0.isEmpty }, l) }
+        let f = FileManager.default.temporaryDirectory.appendingPathComponent("tactile-rest-\(UUID().uuidString).json"); defer { try? FileManager.default.removeItem(at: f) }
+        var k = Config(); FeatureBoard.allOff(&k); try? JSONEncoder().encode(k).write(to: f); check("board: remembered in the file", ConfigStore.load(f)?.rest == k.rest && !k.rest.ids.isEmpty, k.rest)
+        check("board: found by searching", PageSearch.find("dashboard").first?.page == .overview && PageSearch.find("overview").first?.page == .overview, "")
+    }
+
+    private static func pages() {
+        func top(_ q: String) -> Page? { PageSearch.find(q).first?.page }
+        for (q, want) in [("low battery", .charge), ("charging", .charge), ("battery", .charge), ("heart", .charge), ("notch", .notch), ("ram", .stats), ("cpu", .stats), ("airpods", .bluetooth), ("wifi", .network), ("wi-fi", .network), ("EQUAL", .mixer), ("fan", .fans), ("dark", .look), ("login", .general), ("alarm", .motion), ("clip", .clipboard), ("snap", .windows), ("keep awake", .awake), ("theme", .look), ("reverse scroll", .mouse), ("usb", .ports)] as [(String, Page)] { check("page: \(q)", top(q) == want, PageSearch.find(q)) }
+        check("page: nothing", PageSearch.find("  ").isEmpty && PageSearch.find("qqzz").isEmpty); check("page: the setting is named", PageSearch.find("airpods").first?.setting == "AirPods"); check("page: once each", PageSearch.find("light").count == Set(PageSearch.find("light").map(\.page)).count)
+        check("page: every page can be found", Page.allCases.allSatisfy { p in !p.settings.isEmpty && PageSearch.find(p.title).contains { $0.page == p } })
+    }
+
+    private static func lowBattery() {
+        var c = LowBatteryConfig(), b = LowBatteryBrain()
+        func at(_ p: Int, _ plug: Bool = false) -> LowBatteryBrain.News { b.step(c, percent: p, external: plug) }
+        check("low: 10% by default", c.level == 10 && c.enabled, c); check("low: not read yet", at(0) == .none); check("low: enough", at(11) == .none); check("low: tells", at(10) == .low); check("low: once", at(10) == .none && at(9) == .none)
+        check("low: a small jump up is nothing", at(11) == .none && at(10) == .none); check("low: again 5% later", at(6) == .none && at(5) == .low && at(4) == .none)
+        check("low: the charger saves it", at(4, true) == .saved && at(4, true) == .none); check("low: unplugged too early", at(7) == .low)
+        b = LowBatteryBrain(); c.again = 0; check("low: never again", at(9) == .low && at(3) == .none); b = LowBatteryBrain(); c.again = 1; check("low: every 1%", at(9) == .low && at(8) == .low && at(8) == .none && at(7) == .low)
+        b = LowBatteryBrain(); c.level = 30; check("low: your own level", at(31) == .none && at(30) == .low); c.level = 5; check("low: level moved down", at(29) == .none && b.told == nil); c.enabled = false; check("low: off", at(2) == .none)
+        c.message = "  "; check("low: words", c.title == "Battery is low", c.title); c.message = " Feed me "; check("low: your words", c.title == "Feed me", c.title); check("low: time", LowBatteryCard.time(24) == "24 min" && LowBatteryCard.time(60) == "1 h" && LowBatteryCard.time(95) == "1 h 35 min")
+        let old = try? JSONDecoder().decode(ChargeConfig.self, from: JSONEncoder().encode(ChargeConfig())); check("low: kept in the settings", old?.low == LowBatteryConfig(), "")
     }
 
     private static func charging() {

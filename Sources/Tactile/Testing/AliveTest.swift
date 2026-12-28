@@ -64,7 +64,7 @@ enum AliveTest {
         MainActor.assumeIsolated { effects(check) }
         let all = Page.sections.flatMap(\.1), named = Dictionary(uniqueKeysWithValues: Page.sections.filter { !$0.0.isEmpty }.map { ($0.0, $0.1) })
         check("every page is in the sidebar once", all.count == Page.allCases.count && Set(all).count == all.count, all.count)
-        check("look, general and permissions together", named["Tactile"] == [.look, .general, .permissions], named["Tactile"] as Any); check("effects have a section", named["Effects"] == [.alive], "")
+        check("look, general and permissions together", named["Tactile"] == [.look, .general, .permissions], named["Tactile"] as Any); check("alive is found on the look page", PageSearch.find("alive").first == .init(page: .look, setting: "Alive") && PageSearch.find("symbiote").first?.page == .look, PageSearch.find("alive"))
         let f = FileManager.default.temporaryDirectory.appendingPathComponent("tactile-alive-\(UUID().uuidString).json"); defer { try? FileManager.default.removeItem(at: f) }
         func load(_ j: String) -> AliveConfig? { try? Data(j.utf8).write(to: f); return ConfigStore.load(f)?.alive }
         let old = load(#"{"symbiote":{"enabled":true,"strength":"wild","speed":"quick"}}"#); check("the old symbiote settings live on", old?.enabled == true && old?.style == .symbiote && old?.strength == .wild && old?.speed == .quick, old as Any)

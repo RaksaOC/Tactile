@@ -35,17 +35,17 @@ enum Screenshotter {
         if CommandLine.arguments.contains("--demo-update") { Updates.shared.loadDemo() }
         if CommandLine.arguments.contains("--demo-effects") { ConfigStore.shared.config.alive = AliveConfig(enabled: true, style: .droplet) }
         let onlyOnboarding = CommandLine.arguments.contains("--onboarding-only")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { if CommandLine.arguments.contains("--notch-only") { notch(0, dir) } else if onlyOnboarding { onboarding(0, dir) } else { step(0, dir) } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { if CommandLine.arguments.contains("--low-only") { lowSheet(dir) } else if CommandLine.arguments.contains("--board-only") { board(dir) } else if CommandLine.arguments.contains("--search-only") { sidebarSearch(dir) } else if CommandLine.arguments.contains("--notch-only") { notch(0, dir) } else if onlyOnboarding { onboarding(0, dir) } else { step(0, dir) } }
     }
 
     private static func step(_ n: Int, _ dir: URL) {
         guard n < pages.count else { MainWindow.shared.window?.close(); if CommandLine.arguments.contains("--pages-only") { exit(0) }; launcher(0, dir); return }
         let page = pages[n]
         MainWindow.shared.show(page)
-        MainWindow.shared.window?.setContentSize(NSSize(width: 1320, height: 860))
+        MainWindow.shared.window?.setContentSize(NSSize(width: CommandLine.arguments.contains("--narrow") ? 1000 : 1320, height: CommandLine.arguments.contains("--tall") ? 1700 : 860))
         // Give live pages time to fill their charts.
         DispatchQueue.main.asyncAfter(deadline: .now() + (quick ? 1.3 : 3.5)) {
-            if let w = MainWindow.shared.window { save(w, dir.appendingPathComponent("\(page.rawValue).png"), sharp: CommandLine.arguments.contains("--sharp")) }
+            if let w = MainWindow.shared.window { if CommandLine.arguments.contains("--sharp") { print(page.rawValue, "| typing in:", (w.firstResponder as? NSTextView).map { $0.convert($0.bounds, to: nil) } ?? "nothing") }; save(w, dir.appendingPathComponent("\(page.rawValue).png"), sharp: CommandLine.arguments.contains("--sharp")) }
             step(n + 1, dir)
         }
     }
@@ -122,6 +122,72 @@ enum Screenshotter {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { save(w, dir.appendingPathComponent("\(name).png"), sharp: true); w.close(); then() }
     }
 
+    /// `--board-only`: clicks through the dashboard with real mouse events. The settings are made up.
+    private static func board(_ dir: URL) {
+        MainWindow.shared.show(.overview)
+        guard let w = MainWindow.shared.window else { exit(1) }
+        w.setContentSize(NSSize(width: 1320, height: 1700))
+        func click(_ x: CGFloat, _ y: CGFloat) {
+            let at = NSPoint(x: x, y: (w.contentView?.bounds.height ?? 0) - y)
+            for t in [NSEvent.EventType.leftMouseDown, .leftMouseUp] { if let e = NSEvent.mouseEvent(with: t, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { w.sendEvent(e) } }
+        }
+        let store = ConfigStore.shared, m = MainWindow.shared.model
+        let steps: [(String, () -> Void)] = [
+            ("start", {}), ("slap switch", { click(1002, 688) }), ("knock name", { click(860, 721) }), ("all off", { click(1237, 551) }), ("one by hand", { click(494, 622) }),
+            ("back on", { click(1100, 551) }), ("fans need an ok", { click(1110, 688) }), ("home", { m.page = .overview }), ("wallpaper pill", { click(1019, 1282) }), ("mixer card", { click(1180, 1380) }), ("home again", { m.page = .overview }), ("battery card", { click(400, 170) }),
+        ]
+        func run(_ i: Int) {
+            guard i < steps.count else { exit(0) }
+            steps[i].1()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                let c = store.config
+                print(steps[i].0, "| on:", FeatureBoard.on(c), "| waiting:", FeatureBoard.resting(c).count, "| slap:", c.slap.enabled, "| knock:", c.knock.enabled, "| launcher:", c.launcher.enabled, "| wallpaper:", c.wallpaper.enabled, "| page:", m.page?.rawValue ?? "-")
+                if i == 3 || i == 4 { save(w, dir.appendingPathComponent("board-\(i).png")) }; run(i + 1)
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { run(0) }
+    }
+
+    /// `--search-only`: types into the sidebar's search with real key events, and walks through what it finds.
+    private static func sidebarSearch(_ dir: URL) {
+        MainWindow.shared.show(.overview)
+        guard let w = MainWindow.shared.window else { exit(1) }
+        func key(_ s: String, _ code: UInt16, _ mods: NSEvent.ModifierFlags = []) {
+            for t in [NSEvent.EventType.keyDown, .keyUp] { if let e = NSEvent.keyEvent(with: t, location: .zero, modifierFlags: mods, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, characters: s, charactersIgnoringModifiers: s, isARepeat: false, keyCode: code) { if t == .keyUp || !mods.contains(.command) || !w.performKeyEquivalent(with: e) { w.sendEvent(e) } } }
+        }
+        let m = MainWindow.shared.model
+        let steps: [(String, () -> Void)] = [
+            ("cmd-f", { key("f", 3, .command) }), ("typed", { for c in "battery" { key(String(c), 0) } }), ("down", { key("\u{F701}", 125, [.function, .numericPad]) }),
+            ("return", { key("\r", 36) }), ("escape", { key("\u{1B}", 53) }), ("nothing", { for c in "qqzz" { key(String(c), 0) } }), ("done", { key("\u{1B}", 53) }),
+        ]
+        func run(_ i: Int) {
+            guard i < steps.count else { exit(0) }
+            steps[i].1()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
+                print(steps[i].0, "| search:", m.search, "| page:", m.page?.rawValue ?? "-", "| found:", PageSearch.find(m.search).map { $0.page.rawValue }.joined(separator: " "), "| typing:", w.firstResponder is NSTextView)
+                save(w, dir.appendingPathComponent("search-\(steps[i].0).png")); run(i + 1)
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { run(0) }
+    }
+
+    /// `--low-only`: the pictures of the low battery alert, one row each, moment by moment, and the rescue under it.
+    private static func lowSheet(_ dir: URL) {
+        let sheet = Canvas { g, _ in
+            for (row, look) in LowBatteryLook.allCases.enumerated() {
+                for i in 0..<12 {
+                    for saved in [false, true] {
+                        var c = g; c.translateBy(x: CGFloat(i) * 100 + 10, y: CGFloat(row * 2 + (saved ? 1 : 0)) * 90 + 5)
+                        LowBatteryPicture.draw(look, &c, CGSize(width: 80, height: 80), Double(i) * (saved ? 0.13 : 0.32) + 0.05, saved)
+                    }
+                }
+            }
+        }.frame(width: 1210, height: 730).background(.black)
+        let image = MainActor.assumeIsolated { ImageRenderer(content: sheet).nsImage }
+        if let t = image?.tiffRepresentation, let png = NSBitmapImageRep(data: t)?.representation(using: .png, properties: [:]) { try? png.write(to: dir.appendingPathComponent("low-sheet.png")) }
+        exit(0)
+    }
+
     /// Notch states, captured from the real panel (demo track, sample AirPods).
     private static func notch(_ n: Int, _ dir: URL) {
         let m = NotchController.shared.model
@@ -129,6 +195,9 @@ enum Screenshotter {
             ("notch-music", { m.state = .closed; m.activity = nil }),
             ("notch-airpods", { m.state = .closed; m.activity = .device("airpodspro", "AirPods Pro", [DeviceBattery(label: "Left", percent: 56), DeviceBattery(label: "Right", percent: 63), DeviceBattery(label: "Case", percent: 45)], true) }),
             ("notch-charger", { m.state = .closed; m.activity = .port("bolt.fill", "140 W charger", "28.0 V · 5.00 A", true) }),
+            ("notch-low", { m.activity = .low(10, 24, false) }),
+            ("notch-low-saved", { m.activity = .low(8, 0, true) }),
+            ("notch-low-stays", { m.activity = nil; LowBattery.shared.loadDemo() }),
             ("notch-open", { m.activity = nil; m.tab = "home"; m.state = .open }),
             ("notch-tools", { m.tab = "tools"; m.state = .open }),
             ("notch-camera", { m.tab = "mirror"; m.state = .open }),

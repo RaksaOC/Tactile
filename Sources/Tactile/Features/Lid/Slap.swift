@@ -441,6 +441,7 @@ enum LiveEvent {
     case toast(symbol: String, text: String)
     case port(symbol: String, title: String, detail: String, connected: Bool)
     case device(symbol: String, name: String, batteries: [DeviceBattery], connected: Bool)
+    case lowBattery(percent: Int, minutes: Int, saved: Bool)
 }
 
 struct DeviceBattery: Equatable, Hashable {

@@ -254,7 +254,7 @@ if let i = CommandLine.arguments.firstIndex(of: "--render-all"), i + 1 < Command
         save(SpiritLevel(pitch: 3, roll: -2).frame(width: 160, height: 160).padding(10).background(Color.black), "level.png", CGSize(width: 180, height: 180))
         save(ForcePage(store: ConfigStore.shared).frame(width: 900, height: 700), "force.png", CGSize(width: 900, height: 700))
         print("rendering overview")
-        save(OverviewGrid(go: { _ in }).frame(width: 1080, height: 820).background(Color(white: 0.93)), "overview.png", CGSize(width: 1080, height: 820))
+        save(DashboardGrid(store: .shared, width: 1032, go: { _ in }).padding(24).frame(width: 1080, height: 1560).background(Color(white: 0.93)), "overview.png", CGSize(width: 1080, height: 1560))
     }
     exit(0)
 }

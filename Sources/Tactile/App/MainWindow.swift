@@ -14,14 +14,13 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
     case wallpaper, stats, fans, look, ring
     case motion, light, force, sound, camera, haptics
     case charge, ports, power, bluetooth, network, disks
-    case alive
     case general, permissions
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .overview: return "Overview"
+        case .overview: return "Dashboard"
         case .wallpaper: return "Live Wallpaper"
         case .ring: return "Ring Light"
         case .stats: return "Stats"
@@ -57,13 +56,12 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
         case .disks: return "Disks"
         case .general: return "General"
         case .permissions: return "Permissions"
-        case .alive: return "Alive"
         }
     }
 
     var symbol: String {
         switch self {
-        case .overview: return "square.grid.2x2.fill"
+        case .overview: return "rectangle.3.group.fill"
         case .wallpaper: return "sparkles.tv.fill"
         case .ring: return "rectangle.inset.filled"
         case .stats: return "chart.bar.fill"
@@ -99,14 +97,13 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
         case .disks: return "internaldrive.fill"
         case .general: return "gearshape.fill"
         case .permissions: return "checkmark.shield.fill"
-        case .alive: return "wand.and.stars"
         }
     }
 
     var tint: Color {
         if LookBook.shared.theme.oneColour { return Dawn.tangerine }
         switch self {
-        case .controlPad, .clipboard, .sound, .storage, .launcher, .stats, .look, .alive: return Dawn.tangerine
+        case .controlPad, .clipboard, .sound, .storage, .launcher, .stats, .look: return Dawn.tangerine
         case .slap, .tweaks, .motion: return Dawn.deep
         case .overview, .knock, .awake, .light, .power, .widgets, .charge, .switcher, .ring, .permissions: return Dawn.amber
         case .hinge, .windows, .camera, .ports, .bluetooth, .network, .mixer, .fans, .wallpaper: return Dawn.sky
@@ -134,13 +131,15 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
         ("Utilities", [.launcher, .switcher, .storage, .windows, .mixer, .wallpaper, .ring, .clipboard, .mouse, .menuBar, .widgets, .awake, .tweaks]),
         ("Sensors", [.motion, .light, .force, .sound, .camera, .haptics]),
         ("Hardware", [.stats, .fans, .charge, .ports, .power, .bluetooth, .network, .disks]),
-        ("Effects", [.alive]),
         ("Tactile", [.look, .general, .permissions]),
     ]
 }
 
 final class MainModel: ObservableObject {
     @Published var page: Page? = .overview
+    @Published var search = ""
+    /// Picked with the arrow keys.
+    @Published var chosen: Page?
 }
 
 final class MainWindow: NSObject, NSWindowDelegate {
@@ -176,6 +175,7 @@ final class MainWindow: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         ForceLab.shared.stopCapture()
+        model.search = ""
         // Tear the view tree down so live pages stop their sensors.
         window?.contentView = nil
         window = nil
@@ -215,7 +215,7 @@ struct MainView: View {
     private var detail: some View {
             Group {
                 switch model.page ?? .overview {
-                case .overview: OverviewPage(go: { model.page = $0 })
+                case .overview: DashboardPage(store: store, go: { model.page = $0 })
                 case .controlPad: ControlPadPage(store: store)
                 case .launcher: LauncherPage(store: store)
                 case .mixer: MixerPage(store: store)
@@ -251,7 +251,6 @@ struct MainView: View {
                 case .disks: DisksPage(store: store)
                 case .general: GeneralPage(store: store)
                 case .permissions: PermissionsPage()
-                case .alive: AlivePage(store: store)
                 }
             }
             .id(model.page)
@@ -264,24 +263,33 @@ struct MainView: View {
 private struct Sidebar: View {
     @ObservedObject var model: MainModel
     @State private var hover: Page?
+    @FocusState private var searching: Bool
 
     var body: some View {
-        VStack(spacing: 0) { ScrollViewReader { proxy in
+        let hits = PageSearch.find(model.search), looking = !model.search.trimmingCharacters(in: .whitespaces).isEmpty, first = marked(hits)
+        VStack(spacing: 0) {
+        SidebarSearchField(text: $model.search, focused: $searching, move: step, open: { if let p = marked(PageSearch.find(model.search)) { model.page = p } })
+        .onChange(of: model.search) { model.chosen = nil }
+        ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
-                    ForEach(Array(Page.sections.enumerated()), id: \.offset) { _, section in
+                    if looking {
+                        ForEach(hits) { h in row(h.page, setting: h.setting, marked: h.page == first).id(h.page) }
+                        if hits.isEmpty { Text("Nothing found").font(.system(size: 13, weight: .medium)).foregroundStyle(.white.faint(0.6)).frame(maxWidth: .infinity).padding(.top, 24) }
+                    } else { ForEach(Array(Page.sections.enumerated()), id: \.offset) { _, section in
                         if !section.0.isEmpty {
                             Text(section.0).font(.system(size: 12, weight: .bold).width(.expanded)).foregroundStyle(.white.faint(0.6))
                                 .padding(.horizontal, 10).padding(.top, 14).padding(.bottom, 4)
                         }
                         ForEach(section.1) { p in row(p).id(p) }
-                    }
+                    } }
                 }
                 .padding(.horizontal, 10).padding(.bottom, 14)
             }
             .scrollIndicators(.never)
             .onAppear { if let p = model.page { proxy.scrollTo(p, anchor: .center) } }
             .onChange(of: model.page) { _, p in if let p { withAnimation { proxy.scrollTo(p) } } }
+            .onChange(of: model.chosen) { _, p in if let p { proxy.scrollTo(p) } }
         }
         .clipped() // rows must not slide under the window's buttons
         UpdateCard() }
@@ -298,7 +306,17 @@ private struct Sidebar: View {
         }
     }
 
-    private func row(_ p: Page) -> some View {
+    /// What Return opens.
+    private func marked(_ hits: [PageSearch.Hit]) -> Page? { hits.contains { $0.page == model.chosen } ? model.chosen : hits.first?.page }
+
+    private func step(_ d: Int) {
+        let hits = PageSearch.find(model.search), at = marked(hits)
+        guard let i = hits.firstIndex(where: { $0.page == at }) else { return }
+        model.chosen = hits[min(max(i + d, 0), hits.count - 1)].page
+    }
+
+    /// marked: what Return opens while searching.
+    private func row(_ p: Page, setting: String? = nil, marked: Bool = false) -> some View {
         let on = (model.page ?? .overview) == p
         return Button { model.page = p } label: {
             HStack(spacing: 10) {
@@ -307,12 +325,16 @@ private struct Sidebar: View {
                     .foregroundStyle(Dawn.on(p.tint))
                     .frame(width: 25, height: 25)
                     .background(RoundedRectangle(cornerRadius: corner(8), style: .continuous).fill(p.tint == Dawn.ink ? Color(white: 0.24) : p.tint))
-                Text(p.title).font(.system(size: 13, weight: on ? .bold : .medium)).lineLimit(1)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(p.title).font(.system(size: 13, weight: on ? .bold : .medium)).lineLimit(1)
+                    if let setting { Text(setting).font(.system(size: 10.5, weight: .medium)).opacity(0.65).lineLimit(1) }
+                }
                 Spacer(minLength: 0)
             }
             .foregroundStyle(on ? Dawn.ink : .white)
-            .padding(.horizontal, 7).frame(height: LookBook.shared.theme.compact ? 29 : 35)
+            .padding(.horizontal, 7).frame(height: setting != nil ? 42 : LookBook.shared.theme.compact ? 29 : 35)
             .background(RoundedRectangle(cornerRadius: corner(12), style: .continuous).fill(on ? Dawn.cream : .white.opacity(hover == p ? 0.1 : 0)))
+            .overlay(RoundedRectangle(cornerRadius: corner(12), style: .continuous).strokeBorder(.white.opacity(marked && !on ? 0.45 : 0), lineWidth: 1.5))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -453,165 +475,6 @@ extension View {
     /// Runs `start` when the view appears and `stop` when it goes away.
     func live(_ start: @escaping () -> Void, _ stop: @escaping () -> Void) -> some View {
         onAppear(perform: start).onDisappear(perform: stop)
-    }
-}
-
-// MARK: - Overview
-
-struct OverviewPage: View {
-    let go: (Page) -> Void
-
-    var body: some View {
-        ScrollView { OverviewGrid(go: go) }
-            .live({
-                MotionHub.shared.retainUI(); LightController.shared.retainUI(); PowerLab.shared.retainUI()
-                NetworkLab.shared.retain(); DiskMonitor.shared.retain(); BluetoothMonitor.shared.refresh()
-            }, {
-                MotionHub.shared.releaseUI(); LightController.shared.releaseUI(); PowerLab.shared.releaseUI()
-                NetworkLab.shared.release(); DiskMonitor.shared.release()
-            })
-    }
-}
-
-struct OverviewGrid: View {
-    let go: (Page) -> Void
-    @ObservedObject private var hinge = HingeController.shared.model
-    @ObservedObject private var motion = MotionHub.shared
-    @ObservedObject private var light = LightController.shared
-    @ObservedObject private var power = PowerLab.shared
-    @ObservedObject private var ports = PortMonitor.shared
-    @ObservedObject private var net = NetworkLab.shared
-    @ObservedObject private var bt = BluetoothMonitor.shared
-    @ObservedObject private var slap = SlapController.shared
-    @ObservedObject private var disks = DiskMonitor.shared
-    @ObservedObject private var alarm = TheftAlarm.shared
-    @ObservedObject private var awake = AwakeController.shared
-
-    private let columns = [GridItem(.adaptive(minimum: 230, maximum: 400), spacing: 14)]
-
-    var body: some View {
-            VStack(alignment: .leading, spacing: 18) {
-                Grid4(columns: columns) {
-                    tile(.hinge, "Lid angle", "\(Int(hinge.angle))°", posture(hinge.angle)) {
-                        HingeDiagram(angle: hinge.angle).frame(height: 54)
-                    }
-                    tile(.motion, "Tilt & motion", String(format: "%.1f° / %.1f°", motion.pitch, motion.roll), motion.surface.label) {
-                        Sparkline(values: motion.seismo, range: 0...60, color: .red).frame(height: 44)
-                    }
-                    tile(.light, "Ambient light", light.lux.map { String(format: "%.0f lux", $0) } ?? "—", lightLabel(light.lux)) {
-                        Sparkline(values: light.history, color: Dawn.amber).frame(height: 44)
-                    }
-                    tile(.power, "Battery", "\(ports.battery.percent)%", batteryLine) {
-                        MeterBar(value: Double(ports.battery.percent) / 100, color: ports.battery.external ? .green : .white)
-                    }
-                    tile(.stats, "Thermals", power.thermal.soc > 0 ? String(format: "%.0f°C", power.thermal.soc) : "—", fanLine) {
-                        MeterBar(value: power.thermal.soc / 105, color: power.thermal.soc > 85 ? .red : .orange)
-                    }
-                    tile(.network, "Wi‑Fi", net.rssi != 0 ? "\(net.rssi) dBm" : "Off", "↓ \(NetworkLab.rate(net.down))  ↑ \(NetworkLab.rate(net.up))") {
-                        Sparkline(values: net.signalHistory, range: -95 ... -30, color: Dawn.sky).frame(height: 44)
-                    }
-                    tile(.bluetooth, "Bluetooth", "\(bt.devices.filter(\.connected).count) connected", btLine) {
-                        HStack { ForEach(bt.devices.filter(\.connected)) { Image(systemName: $0.symbol) } }.font(.system(size: 18))
-                    }
-                    tile(.ports, "Ports", "\(ports.ports.filter(\.connected).count) in use", ports.ports.filter(\.connected).map(\.title).joined(separator: ", ")) {
-                        HStack(spacing: 6) {
-                            ForEach(ports.ports) { p in
-                                Image(systemName: p.connected ? p.symbol : p.kind.symbol)
-                                    .foregroundStyle(p.connected ? p.color : .white.opacity(0.25))
-                            }
-                        }
-                    }
-                    tile(.disks, "Disks", disks.reading || disks.writing ? "Busy" : "Idle",
-                         disks.disks.map { "\($0.name): ↓\(NetworkLab.rate($0.read)) ↑\(NetworkLab.rate($0.write))" }.first ?? "") {
-                        HStack {
-                            Circle().fill(disks.reading ? Color.green : Color.white.opacity(0.15)).frame(width: 10)
-                            Text("read").font(.caption)
-                            Circle().fill(disks.writing ? Dawn.tangerine : Color.white.opacity(0.15)).frame(width: 10)
-                            Text("write").font(.caption)
-                        }
-                    }
-                    tile(.slap, "Slaps today", "\(slap.todayCount)", String(format: "Hardest %.2f g", slap.hardest)) {
-                        MeterBar(value: slap.lastIntensity, color: Dawn.tangerine)
-                    }
-                    tile(.motion, "Theft alarm", alarmText, "Arm from the Motion page, a knock code or the notch") {
-                        Image(systemName: alarm.state == .disarmed ? "lock.open" : "lock.shield.fill")
-                            .font(.system(size: 22)).foregroundStyle(alarm.state == .disarmed ? .white.opacity(0.4) : .green)
-                    }
-                    tile(.awake, "Awake & lid", awake.engaged ? (awake.lidClosed ? "Lid closed" : "Lid can close") : (awake.keepingAwake ? "Awake" : "Normal"),
-                         awake.hold ?? (awake.engaged ? "Mac stays awake with the lid shut" : (awake.remaining.map { "\(AwakePage.format($0)) left" } ?? (awake.autoReason ?? "Sleeps as usual")))) {
-                        Image(systemName: awake.engaged ? "laptopcomputer.and.arrow.down" : (awake.keepingAwake ? "cup.and.saucer.fill" : "moon.zzz"))
-                            .font(.system(size: 22)).foregroundStyle(awake.engaged ? .green : (awake.keepingAwake ? .orange : .white.opacity(0.4)))
-                    }
-                }
-            }
-            .padding(24)
-    }
-
-    private var alarmText: String {
-        switch alarm.state {
-        case .disarmed: return "Off"
-        case .arming(let n): return "Arming \(n)s"
-        case .armed: return "Armed"
-        case .triggered: return "TRIGGERED"
-        }
-    }
-
-    private var batteryLine: String {
-        let b = ports.battery
-        if b.external { return String(format: "%@ · %.0f W in", b.charging ? "Charging" : "Plugged in", b.inputWatts) }
-        return String(format: "%.1f W draw · %d%% health", abs(b.powerWatts), Int(b.health))
-    }
-
-    private var fanLine: String {
-        let fans = power.thermal.fans.map { "\(Int($0.actual))" }.joined(separator: " / ")
-        return fans.isEmpty ? String(format: "%.0f W system", power.thermal.systemWatts) : "Fans \(fans) rpm · \(Int(power.thermal.systemWatts)) W"
-    }
-
-    private var btLine: String {
-        bt.devices.filter(\.connected).map { d in
-            d.batteries.isEmpty ? d.name : "\(d.name) \(d.batteries.map { "\($0.percent)%" }.joined(separator: "/"))"
-        }.joined(separator: ", ")
-    }
-
-    private func posture(_ a: Double) -> String {
-        a < 5 ? "Closed" : a < 40 ? "Nearly closed" : a < 95 ? "Upright" : a < 135 ? "Normal" : "Laid back"
-    }
-
-    private func lightLabel(_ l: Double?) -> String {
-        guard let l else { return "Sensor unavailable" }
-        return l < 10 ? "Dark room" : l < 100 ? "Dim" : l < 500 ? "Indoor light" : l < 5000 ? "Bright" : "Daylight"
-    }
-
-    private func tile<V: View>(_ page: Page, _ title: String, _ value: String, _ caption: String, @ViewBuilder visual: () -> V) -> some View {
-        Button { go(page) } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Image(systemName: page.symbol).font(.system(size: 14, weight: .bold)).foregroundStyle(page.glow)
-                    Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.faint(0.65))
-                    Spacer()
-                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(.white.faint(0.3))
-                }
-                Text(value).font(.giant(27)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
-                    .contentTransition(.numericText())
-                visual()
-                Text(caption).font(.system(size: 11)).foregroundStyle(.white.faint(0.55)).lineLimit(1)
-            }
-            .padding(17)
-            .frame(maxWidth: .infinity, minHeight: 172, maxHeight: 172, alignment: .topLeading)
-            .slab(24)
-            .environment(\.colorScheme, .dark)
-            .foregroundStyle(.white)
-        }
-        .buttonStyle(PressableButtonStyle())
-    }
-}
-
-/// LazyVGrid on screen; ImageRenderer can't draw lazy grids, so it's swapped for an eager one when rendering.
-struct Grid4<Content: View>: View {
-    let columns: [GridItem]
-    @ViewBuilder var content: Content
-    var body: some View {
-        LazyVGrid(columns: columns, spacing: 14) { content }
     }
 }
 

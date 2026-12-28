@@ -124,6 +124,7 @@ struct LookPage: View {
                 HStack(spacing: 14) { ForEach(Theme.Surface.allCases) { surface($0) } }.padding(.vertical, 6)
                 SliderRow(title: "Corners", value: look.corners, range: 0...1.5) { $0 < 0.06 ? "Square" : "\(Int(($0 * 100).rounded()))%" }
             } header: { Text("Shape") }
+            AliveSection(store: store)
             Section("Light") {
                 choice("Brightness", look.mode)
                 choice("Contrast", look.contrast)

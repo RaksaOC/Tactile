@@ -582,6 +582,7 @@ struct Config: Codable, Equatable {
     var agents = AgentConfig()
     var alive = AliveConfig()
     var updates = UpdateConfig()
+    var rest = RestConfig()
 
     static let defaultButtons: [PadAction] = [
         PadAction(.playPause), PadAction(.missionControl), PadAction(.screenshot),
