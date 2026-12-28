@@ -4,11 +4,43 @@
 
 **The only Mac utility app you will ever need.**
 
-A menu-bar app that turns a MacBook's trackpad, hinge, sensors, notch and menu bar into tools: a control pad on the trackpad, Windows 11-style window snapping, clipboard history with images and files, a living notch, closed-lid mode, menu bar stats and widgets, and more than a dozen sensor tools. One small app instead of ten. Everything lives in one window with a page per tool.
+A menu-bar app that turns a MacBook's trackpad, hinge, sensors, notch and menu bar into tools: a control pad on the trackpad, Windows 11-style window snapping, a launcher, a switcher for every window, clipboard history with images and files, a volume slider for every app and an equaliser, a charge limit, a living notch, closed-lid mode, menu bar stats and widgets, and more than a dozen sensor tools. One small app instead of ten. Everything lives in one window with a page per tool.
 
 **[Website](https://tactile.chanraksa.com)** · **[Download the latest DMG](https://github.com/RaksaOC/Tactile/releases/latest)** · Apple Silicon MacBook · macOS 14+
 
 ![Overview: every sensor, live](docs/images/overview.png)
+
+### Launcher
+One box for everything: press ⌥Space (or ⌘Space, your choice) and type.
+
+- **Apps, files and System Settings**, with what you pick moving up
+- **Sums and units**: `18% of 240`, `5 km in miles`, `time in tokyo`
+- **Commands**: `timer 10`, `left half`, `lock`, `dark mode`, `quit safari`, every Tactile page, and your macOS Shortcuts
+- **Words**: `define hinge`, `clip` for clipboard history, your own snippets and web searches (`yt`, `wiki`, `maps`, or any address you add)
+
+Tab shows what else can be done with a result, ⌘↩ shows a file in the Finder, ⌘C copies.
+
+<p>
+  <img src="docs/images/launcher-sum.png" width="48%" alt="The launcher working out 18% of 240">
+  <img src="docs/images/launcher-actions.png" width="48%" alt="More actions for an app">
+</p>
+
+![Launcher page](docs/images/launcher.png)
+
+### Switcher
+Hold ⌥ and press Tab (or ⌘Tab, your choice): every window, the last used first, with a picture of each. Let go to switch. Minimised windows, hidden apps, full screen windows and other Spaces are in the list too. While it is open, `W` closes a window, `M` minimises it, `H` hides the app, `Q` quits it, and the key above Tab shows only that app's windows. `F` takes a window in or out of full screen and `D` sends it to the next screen. With several screens you choose where the switcher opens, whether it lists only that screen's windows, and whether the window you pick comes to you. Pictures need Screen Recording; without it you get big icons.
+
+![Switcher](docs/images/switcher.png)
+
+### Charging
+Drag the marker on the battery and charging stops there. macOS itself keeps the limit, so it holds while the Mac sleeps and when Tactile is closed. **Charge to 100% once** for a trip, be full by a set time on the days you choose, run down to a level while plugged in, or pause while the battery is hot. Needs macOS 26.4 or later; limits below 80% need macOS 27 and your password once.
+
+![Charging](docs/images/charge.png)
+
+### Mixer and equaliser
+A volume slider for every app that plays sound, up to 150%, with its own equaliser preset and its own output if you like. The ten-band equaliser works on everything the Mac plays: drag the curve or pick a preset. macOS asks once to let Tactile capture system audio; nothing is recorded.
+
+![Mixer and equaliser](docs/images/mixer.png)
 
 ### Storage
 See what fills the disk, by group, then clean it by swiping: left for the bin, right to keep. The arrow keys and two fingers on the trackpad work too. Four piles are waiting after a scan:
@@ -26,7 +58,7 @@ A swipe only decides. Nothing moves until you review the bin, every file is chec
 ### Widgets
 **On the desktop and in Notification Center:** 23 widgets in 43 sizes, in three looks (Ink, Dawn, Paper): storage, clean up, system, battery, Wi‑Fi, devices, ports, clipboard, now playing, focus timer, awake, lid, slaps, light, control pad, window layouts, switches, and everything at once. Medium and larger ones have buttons. Right-click the desktop, choose Edit Widgets, then Tactile. macOS limits how often a widget may refresh, so numbers that drift, like processor load, are minutes old rather than live.
 
-**In the menu bar:** Storage, Control Pad, Window Layouts, Clipboard, Keep Awake, Lid Angle, Slap and Notch, each its own icon.
+**In the menu bar:** Storage, Charging, Sound Mixer, Control Pad, Window Layouts, Clipboard, Keep Awake, Lid Angle, Slap and Notch, each its own icon.
 
 ![Widgets](docs/images/widgets.png)
 
@@ -98,8 +130,11 @@ Live activities in the closed notch:
 ## Tools
 | Page | What it does |
 |---|---|
+| Launcher | Apps, files, settings, sums, units, commands, windows, clipboard, dictionary, web searches and snippets from one box |
+| Switcher | Every window behind ⌥Tab or ⌘Tab, with pictures; close, minimise, hide and quit from the list |
+| Mixer & Equaliser | Volume, mute, equaliser preset and output for each app; a ten-band equaliser for the whole Mac |
 | Control Pad | Hold Right ⌥: the trackpad becomes edge sliders, buttons and drawn shapes |
-| Window Snapping | Windows 11-style snap layouts when you drag a window to the top, snap assist for the other zones, edge and corner snapping, keyboard shortcuts with ½ → ⅔ → ⅓ cycling, gaps, restore on drag, portrait-aware layouts |
+| Window Snapping | Snap layouts when you drag a window to the top, snap assist for the other zones, edge and corner snapping, keyboard shortcuts with ½ → ⅔ → ⅓ cycling, gaps, restore on drag, portrait-aware layouts |
 | Mouse & Scroll | Reverse the mouse wheel and trackpad separately, linear or smooth wheel scrolling, modifier keys while scrolling (sideways, slow, fast, zoom), pointer acceleration off or custom, back/forward buttons in every app, middle-button drag scrolling, button actions, double-click filter, per-app exceptions |
 | Notch | Dynamic-Island notch: music, HUDs, charger/ports/Bluetooth (with AirPods battery) activities, alarm & metronome status, disk LED, shelf, mirror, calendar, stats |
 | Clipboard | History of the text, images and files you copy. Press ⇧⌘V for a searchable popup by the pointer: ↩ pastes, ⌘1–9 quick-paste, pin and delete. Passwords marked private by password managers are skipped |
@@ -123,6 +158,7 @@ Live activities in the closed notch:
 ## Hardware
 | Page | Features |
 |---|---|
+| Charging | Charge limit from 20 to 100%, full once, full by a set time, run down, heat pause, menu bar battery |
 | Ports & Cables | Top-down port visualizer, cable inspector (lanes, active/optical, orientation), live transfer per external drive |
 | Power & Thermals | Charger checker, battery + power history charts, SoC/battery/SSD temperatures, fan speeds, heat alerts |
 | Bluetooth | Paired devices, RSSI, AirPods L/R/case battery, proximity lock |
@@ -142,13 +178,15 @@ The app is not notarized, so on first launch macOS will block it. Open it once, 
 
 For reliable closed-lid mode, click **Install…** on the Awake & Lid page once. It asks for your password and adds `/etc/sudoers.d/tactile-awake`, which lets Tactile run only `pmset -a disablesleep 1` and `pmset -a disablesleep 0`. **Remove** on the same page deletes it.
 
+For charge limits below 80%, click **Allow…** on the Charging page once. It adds `/etc/sudoers.d/tactile-charge`, which lets Tactile write only the two values macOS keeps its charge limit in. **Remove** deletes it.
+
 Then grant Accessibility (and any other permission a feature asks for) on the **General & Permissions** page.
 
 ## Build
     ./scripts/build.sh          # builds, signs, installs ~/Applications/Tactile.app
     ./scripts/make_dmg.sh 1.0.0 # also packages dist/Tactile-1.0.0.dmg
 
-Diagnostics: `--sensortest` (reads every sensor), `--awaketest` (closed-lid mode checks), `--mousetest` (scroll handling checks), `--utilitytest DIR` (clipboard, stats and tweaks checks), `--windowtest DIR` (window snapping on a test window), `--screenshots DIR --onboarding-only`, `--tour` (open the welcome tour again), `--screenshots DIR` (the README images), `--render-all DIR` (offscreen renders), `--probe 10`, `--selftest`, `--storagetest DIR` (scanner and moving rules on made-up files), `--storagescan DIR` (time a scan), `--widgets DIR` (draw every Mac widget).
+Diagnostics: `--featuretest` (launcher, window switcher, charge rules and equaliser checks; changes nothing), `--switchertest PID` (moves the three windows of a test app), `--chargetest` (sets the charge limit to 80% for a second and puts it back), `--sensortest` (reads every sensor), `--awaketest` (closed-lid mode checks), `--mousetest` (scroll handling checks), `--utilitytest DIR` (clipboard, stats and tweaks checks), `--windowtest DIR` (window snapping on a test window), `--screenshots DIR --onboarding-only`, `--tour` (open the welcome tour again), `--screenshots DIR` (the README images), `--render-all DIR` (offscreen renders), `--probe 10`, `--selftest`, `--storagetest DIR` (scanner and moving rules on made-up files), `--storagescan DIR` (time a scan), `--widgets DIR` (draw every Mac widget).
 
 Config: `~/Library/Application Support/Tactile/config.json` (new settings merge over defaults). Power history: `power-history.json` next to it. Alarm photos: `~/Pictures/Tactile Alarm`.
 
@@ -168,15 +206,16 @@ Sources/Tactile/
   App/        start-up, the main window, the menu bar, onboarding, settings
   Models/     the saved settings and the shapes that can be drawn
   Services/   what talks to the Mac: sensors, multitouch, sound, light, keys, now playing
-  Features/   one folder per area: Trackpad, Lid, Desk, Notch, Storage, Devices, Widgets
+  Features/   one folder per area: Launcher, Power, Mixer, Trackpad, Lid, Desk, Notch, Storage, Devices, Widgets
   UI/         the look they all share, and the panels that float over the desktop
   Testing/    the self-test and the screenshot tools
+Sources/CSound          the mixer's audio thread
 Sources/TactileKit      shared by the app and its widgets
 Sources/TactileWidgets  the widgets on the Mac's desktop
 web/src/
   models/     the types everything else is written against
   scene/      the 3D stage, the MacBook and what its screen shows
-  content/    the film, the 24 tools, the notch
+  content/    the film, the 29 tools, the notch
   audio/      every sound, made in the browser
 ```
 
@@ -184,7 +223,6 @@ web/src/
 `main` is protected: changes arrive through a pull request with one approval, and it can't be force-pushed or deleted. Branch off, open a pull request into `main`, and say how you checked it on a real MacBook.
 
 ## Good to know
-- Other window snappers, mouse tools, clipboard managers, notch apps and menu bar hiders may want the same keys and gestures. If something acts up, turn off one of the two.
 - A Mac kept awake with its lid shut still makes heat. Don't put it in a bag like that.
 - The trackpad and some sensors are read through interfaces Apple doesn't document, so a macOS update can break a tool until Tactile is updated.
 - Tactile is independent. Mac, MacBook and macOS are trademarks of Apple Inc., which has not made or endorsed it.

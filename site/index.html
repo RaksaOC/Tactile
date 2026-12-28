@@ -111,8 +111,8 @@ html.boot{overflow:hidden;scrollbar-gutter:stable;background:#f9b48c}
   </div>
 </section>
 
-<section id="all" style="--h:430">
-  <div class="pin"><h2 class="sr">All 24 tools</h2><p class="line all-l" id="all-l" aria-live="off"></p><div class="dock" id="dock" data-glass></div></div>
+<section id="all" style="--h:520">
+  <div class="pin"><h2 class="sr">All 29 tools</h2><p class="line all-l" id="all-l" aria-live="off"></p><div class="dock" id="dock" data-glass></div></div>
 </section>
 
 <section id="end" style="--h:330">
@@ -135,17 +135,16 @@ html.boot{overflow:hidden;scrollbar-gutter:stable;background:#f9b48c}
           <li><b>Drag Tactile to Applications</b><span>Open the downloaded file and drop the app in.</span></li>
           <li><b>Open it once</b><span>macOS will block it, because Apple has not checked (notarized) this app.</span></li>
           <li><b>Click Open Anyway</b><span>It’s in System Settings, under Privacy &amp; Security, near the bottom.</span></li>
-          <li><b>Allow Accessibility</b><span>The control pad, snapping and pasting need it. Camera, microphone, Bluetooth, location and calendar are asked for only by the tools that use them.</span></li>
+          <li><b>Allow Accessibility</b><span>The control pad, snapping and pasting need it. Camera, microphone, system audio, screen recording, Bluetooth, location and calendar are asked for only by the tools that use them.</span></li>
         </ol>
         <p>Open Anyway skips a safety check, so use it only for apps you trust. You can <a href="https://github.com/RaksaOC/Tactile" target="_blank" rel="noopener">read all of Tactile’s code</a> first.</p>
       </div>
       <div role="tabpanel" id="dp1" aria-labelledby="dt1" tabindex="0" hidden>
         <dl>
-          <dt>Similar apps can clash</dt><dd>Window snappers, mouse tools, clipboard managers, notch apps and menu bar hiders may want the same keys and gestures. If something acts up, turn off one of the two.</dd>
           <dt>A shut Mac can get hot</dt><dd>Kept awake with the lid closed, it still makes heat and uses the battery. Don’t put it in a bag like that.</dd>
           <dt>Slap gently</dt><dd>A light tap is enough. A hard hit can damage your Mac.</dd>
           <dt>macOS updates may break things</dt><dd>The trackpad and some sensors are read in ways Apple doesn’t document, so a tool may stop working until Tactile is updated.</dd>
-          <dt>Your password, for one tool</dt><dd>Reliable closed-lid mode asks for it once, to add a rule that covers only two sleep commands. You can remove the rule in the app.</dd>
+          <dt>Your password, for two tools</dt><dd>Reliable closed-lid mode and charge limits below 80% each ask for it once, to add a rule that covers only two commands. You can remove the rules in the app.</dd>
           <dt>Copies are remembered</dt><dd>Clipboard history is kept on your Mac. Anything a password manager marks as private is skipped, but other secrets you copy are not.</dd>
           <dt>Cleaning uses the Trash</dt><dd>Look through it before you empty it.</dd>
         </dl>

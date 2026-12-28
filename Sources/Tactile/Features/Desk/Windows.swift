@@ -827,7 +827,7 @@ struct WindowsPage: View {
                 Toggle("Dragging a snapped window away restores its size", isOn: $store.config.windows.restoreOnDrag)
                 SliderRow(title: "Gap between windows", value: $store.config.windows.gap, range: 0...30) { $0 < 1 ? "None" : "\(Int($0)) pt" }
             } header: { Text("Snapping") } footer: {
-                Footnote("Left or right edge: half the screen. Corners: a quarter. Top edge: full screen, with the layouts bar just below the menu bar. Bottom edge: bottom half. If macOS's own tiling is on (System Settings → Desktop & Dock), turn one of them off so they don't both react.")
+                Footnote("Left or right edge: half the screen. Corners: a quarter. Top edge: full screen, with the layouts bar just below the menu bar. Bottom edge: bottom half.")
             }
             Section {
                 Toggle("Keyboard shortcuts", isOn: $store.config.windows.shortcuts)

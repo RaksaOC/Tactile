@@ -180,7 +180,7 @@ function run() {
   }
 
   /* ---------- the notch ---------- */
-  const CH = [['hero', 'Start'], ['touch', 'Touch'], ['snap', 'Snap'], ['shut', 'Shut'], ['slap', 'Slap'], ['copy', 'Copy'], ['clean', 'Clean'], ['widgets', 'Widgets'], ['all', 'All 24'], ['end', 'Get it']];
+  const CH = [['hero', 'Start'], ['touch', 'Touch'], ['snap', 'Snap'], ['shut', 'Shut'], ['slap', 'Slap'], ['copy', 'Copy'], ['clean', 'Clean'], ['widgets', 'Widgets'], ['all', 'All 29'], ['end', 'Get it']];
   const nt = $('#notch'), nx = { w: 230, h: 36, vw: 0, vh: 0 }, nMin = $('#n-min'); let nAct = -1, fps = 60, angNow = 112; const nfs = $$('.nf');
   const ui = notchUI({ chapters: CH, mirror: () => big < 0.02, live: () => [['Lid angle', Math.round(angNow) + '°', angNow / 180], ['Scroll', Math.round((scrollY / Math.max(1, document.documentElement.scrollHeight - VH)) * 100) + '%', scrollY / Math.max(1, document.documentElement.scrollHeight - VH)], ['Frames', Math.round(fps) + ' / s', clamp(fps / 120)], ['Volume', Math.round(pad.vol * 100) + '%', pad.vol]] });
   const setMenu = (o: boolean) => ui.set(o); let shutT = 0;

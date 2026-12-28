@@ -365,6 +365,28 @@ if let i = CommandLine.arguments.firstIndex(of: "--utilitytest"), i + 1 < Comman
     exit(0)
 }
 
+// `Tactile --featuretest`: sums, search, the charge rules and the equaliser. It changes no setting and plays nothing.
+if CommandLine.arguments.contains("--featuretest") { exit(FeatureTest.run()) }
+
+// `Tactile --switchertest PID`: finds, minimises and brings forward the windows of a test app. Names of other windows are not printed.
+if let i = CommandLine.arguments.firstIndex(of: "--switchertest"), CommandLine.arguments.count > i + 1, let pid = pid_t(CommandLine.arguments[i + 1]) {
+    exit(FeatureTest.switchLive(pid))
+}
+
+// `Tactile --chargetest`: sets macOS's charge limit to 80% for a moment, then puts back what was there.
+if CommandLine.arguments.contains("--chargetest") {
+    let mac = MacChargeLimit()
+    guard let before = mac.read(), mac.steps.contains(80) else { print("no charge limit on this Mac"); exit(1) }
+    print("steps", mac.steps, "before", before)
+    let e = mac.set(80); usleep(700_000)
+    let during = mac.read()
+    print("set 80:", e ?? "accepted", "now", during as Any)
+    let r = mac.set(before.effective); usleep(700_000)
+    let after = mac.read()
+    print("put back:", r ?? "accepted", "now", after as Any)
+    exit(during?.effective == 80 && after?.effective == before.effective ? 0 : 1)
+}
+
 if CommandLine.arguments.contains("--selftest") { exit(SelfTest.run()) }
 
 let app = NSApplication.shared

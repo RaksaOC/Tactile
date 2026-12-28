@@ -88,7 +88,7 @@ enum AwakeHelper {
     private static let pmset = "/usr/bin/pmset"
 
     @discardableResult
-    private static func run(_ path: String, _ args: [String]) -> (Int32, String) {
+    static func run(_ path: String, _ args: [String]) -> (Int32, String) {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: path)
         p.arguments = args
@@ -128,22 +128,27 @@ enum AwakeHelper {
         guard user.range(of: "^[A-Za-z0-9._-]+$", options: .regularExpression) != nil else {
             return "Your account name has characters this installer doesn't handle."
         }
-        let rule = "\(user) ALL=(root) NOPASSWD: \(pmset) -a disablesleep 0, \(pmset) -a disablesleep 1"
+        return installRule("\(user) ALL=(root) NOPASSWD: \(pmset) -a disablesleep 0, \(pmset) -a disablesleep 1", file: file, for: "closed-lid mode",
+                           prompt: "Tactile wants to let itself turn sleep on and off for closed-lid mode.")
+    }
+
+    /// Checks a sudoers rule and puts it in place. The rule must not contain a single quote.
+    static func installRule(_ rule: String, file: String, for what: String, prompt: String) -> String? {
         let script = """
         t=$(/usr/bin/mktemp) && \
-        /bin/echo '# Added by Tactile for closed-lid mode. Remove with: sudo rm \(file)' > "$t" && \
+        /bin/echo '# Added by Tactile for \(what). Remove with: sudo rm \(file)' > "$t" && \
         /bin/echo '\(rule)' >> "$t" && \
         /usr/sbin/visudo -cf "$t" >/dev/null && \
         /usr/bin/install -m 0440 -o root -g wheel "$t" \(file); r=$?; /bin/rm -f "$t"; exit $r
         """
-        return runAsAdmin(script, prompt: "Tactile wants to let itself turn sleep on and off for closed-lid mode.")
+        return runAsAdmin(script, prompt: prompt)
     }
 
     static func uninstall() -> String? {
         runAsAdmin("/bin/rm -f \(file)", prompt: "Tactile wants to remove its closed-lid mode helper.")
     }
 
-    private static func runAsAdmin(_ shell: String, prompt: String) -> String? {
+    static func runAsAdmin(_ shell: String, prompt: String) -> String? {
         let escaped = shell.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
         let source = "do shell script \"\(escaped)\" with administrator privileges with prompt \"\(prompt)\""
         var error: NSDictionary?
@@ -493,7 +498,7 @@ struct AwakePage: View {
                 }
                 if let msg = awake.helperMessage { Text(msg).font(.caption).foregroundStyle(.red) }
                 if awake.sleepDisabledElsewhere {
-                    Text("Sleep is already disabled on this Mac (by pmset or another app). Tactile leaves that setting alone.")
+                    Text("Sleep is already turned off on this Mac. Tactile leaves that setting alone.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             } header: { Text("Setup") } footer: {

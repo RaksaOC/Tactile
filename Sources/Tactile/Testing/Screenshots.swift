@@ -6,7 +6,9 @@ import SwiftUI
 enum Screenshotter {
     /// `--all-pages`: every page, quickly, to check a change of style.
     static let quick = CommandLine.arguments.contains("--all-pages")
-    static let pages: [Page] = quick ? Page.allCases : [.overview, .storage, .widgets, .windows, .mouse, .clipboard, .menuBar, .tweaks, .awake, .ports, .power, .motion, .hinge, .slap, .haptics, .network]
+    /// `--only launcher,charge`: just these pages, then the launcher itself.
+    static let only: [Page]? = CommandLine.arguments.firstIndex(of: "--only").map { i in CommandLine.arguments[min(i + 1, CommandLine.arguments.count - 1)].split(separator: ",").compactMap { Page(rawValue: String($0)) } }
+    static let pages: [Page] = only ?? (quick ? Page.allCases : [.overview, .launcher, .switcher, .charge, .mixer, .storage, .widgets, .windows, .mouse, .clipboard, .menuBar, .tweaks, .awake, .ports, .power, .motion, .hinge, .slap, .haptics, .network])
 
     static func runIfRequested() {
         guard let i = CommandLine.arguments.firstIndex(of: "--screenshots"), i + 1 < CommandLine.arguments.count else { return }
@@ -17,12 +19,18 @@ enum Screenshotter {
         StorageLab.shared.loadDemo()
         PortMonitor.shared.loadDemo()
         BluetoothMonitor.shared.loadDemo()
+        ConfigStore.shared.config.charge.enabled = true
+        ConfigStore.shared.config.charge.fullBy = true
+        ConfigStore.shared.config.charge.heat = true
+        ConfigStore.shared.config.launcher.hotKey = .optSpace
+        ConfigStore.shared.config.launcher.snippets = [Snippet(keyword: "addr", text: "12 Maple Street, Springfield"), Snippet(keyword: "sig", text: "Thanks,\nAlex\n{date}")]
+        MixerController.demoConfig(&ConfigStore.shared.config.mixer)
         let onlyOnboarding = CommandLine.arguments.contains("--onboarding-only")
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { if onlyOnboarding { onboarding(0, dir) } else { step(0, dir) } }
     }
 
     private static func step(_ n: Int, _ dir: URL) {
-        guard n < pages.count else { swipe(0, dir); return }
+        guard n < pages.count else { MainWindow.shared.window?.close(); launcher(0, dir); return }
         let page = pages[n]
         MainWindow.shared.show(page)
         MainWindow.shared.window?.setContentSize(NSSize(width: 1320, height: 860))
@@ -30,6 +38,36 @@ enum Screenshotter {
         DispatchQueue.main.asyncAfter(deadline: .now() + (quick ? 1.3 : 3.5)) {
             if let w = MainWindow.shared.window { save(w, dir.appendingPathComponent("\(page.rawValue).png")) }
             step(n + 1, dir)
+        }
+    }
+
+    private static func launcher(_ n: Int, _ dir: URL) {
+        let shots = [("launcher-search", "ca"), ("launcher-sum", "18% of 240"), ("launcher-units", "5 km in miles"), ("launcher-define", "define hinge"), ("launcher-actions", "calculator"), ("launcher-web", "best noodles nearby")]
+        guard n < shots.count else {
+            LauncherController.shared.close()
+            switcher(["switcher-previews", "switcher-icons"], dir) {
+            if only != nil { hang(AnyView(WidgetMenuView(widget: .charge, store: .shared, dismiss: {})), "menu-charge", dir) { hang(AnyView(WidgetMenuView(widget: .mixer, store: .shared, dismiss: {})), "menu-mixer", dir) { exit(0) } } } else { swipe(0, dir) }
+            }
+            return
+        }
+        let l = LauncherController.shared
+        l.show(); l.query = shots[n].1
+        if n == 4, let i = l.results.first { l.enter(i) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
+            if let p = l.panel { save(p, dir.appendingPathComponent(shots[n].0 + ".png"), trim: true, sharp: true) }
+            launcher(n + 1, dir)
+        }
+    }
+
+    private static func switcher(_ names: [String], _ dir: URL, then: @escaping () -> Void) {
+        guard let name = names.first else { then(); return }
+        ConfigStore.shared.config.switcher.previews = name == "switcher-previews"
+        WindowPreviews.shared.demo(name == "switcher-previews" ? SwitcherController.demoPictures() : [:])
+        SwitcherController.shared.showDemo()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+            if let p = SwitcherController.shared.panel { save(p, dir.appendingPathComponent(name + ".png"), trim: true, sharp: true) }
+            SwitcherController.shared.cancel()
+            switcher(Array(names.dropFirst()), dir, then: then)
         }
     }
 
