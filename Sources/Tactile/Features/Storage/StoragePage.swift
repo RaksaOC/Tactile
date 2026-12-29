@@ -198,7 +198,7 @@ struct StoragePage: View {
             }
             StorageBar(groups: lab.groups, free: lab.free, total: lab.total, busy: lab.scanning).frame(height: 38)
             if lab.scan == nil, !lab.scanning {
-                Text("The scan stays on this Mac and only reads. macOS may ask to let Tactile look into a few folders.").font(.system(size: 13, weight: .medium)).foregroundStyle(.white.faint(0.7))
+                Text("The scan only reads. macOS may ask for access to a few folders.").font(.system(size: 13, weight: .medium)).foregroundStyle(.white.faint(0.7))
             } else {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 210), spacing: 18)], alignment: .leading, spacing: 10) {
                     ForEach(Array(lab.groups.enumerated()), id: \.element.id) { i, g in GroupRow(group: g, color: StorageBar.color(i)) }
@@ -216,7 +216,7 @@ struct StoragePage: View {
             if !lab.moved.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(Bytes.text(lab.moved.reduce(0) { $0 + $1.candidate.bytes })) in the Trash").font(.system(size: 20, weight: .heavy).width(.expanded))
-                    Text("The space is yours once you empty the Trash.").font(.system(size: 13, weight: .medium))
+                    Text("Empty the Trash to get the space.").font(.system(size: 13, weight: .medium))
                     if let m = lab.message { Text(m).font(.system(size: 13, weight: .medium)) }
                 }
                 Spacer()
@@ -306,7 +306,7 @@ private struct PileCard: View {
                 }
                 .padding(.leading, 18).opacity(list.isEmpty ? 0.35 : 1)
                 Spacer(minLength: 14)
-                HStack(alignment: .firstTextBaseline, spacing: 4) { Text(b.0).font(.giant(34)).tracking(-1); Text(b.1).font(.system(size: 15, weight: .bold)) }
+                HStack(alignment: .firstTextBaseline, spacing: 4) { Text(b.0).font(.giant(34)).tracking(-1).lineLimit(1).minimumScaleFactor(0.5); Text(b.1).font(.system(size: 15, weight: .bold)) }
                 Text(kind.label).font(.system(size: 15, weight: .heavy))
                 Text(list.isEmpty ? "All clear" : "\(list.count) to swipe").font(.system(size: 12, weight: .medium)).opacity(0.7)
             }

@@ -4,12 +4,13 @@ set -euo pipefail
 cd "${0:A:h}/.."
 
 APP=build/Tactile.app
-VERSION="${TACTILE_VERSION:-1.5.0}"
-BUILD="${TACTILE_BUILD:-6}"
+VERSION="${TACTILE_VERSION:-1.6.0}"
+BUILD="${TACTILE_BUILD:-7}"
 IDENTITY="${HOLDPAD_SIGN_IDENTITY:-$(security find-identity -v -p codesigning | awk -F'"' '/Apple Development/{print $2; exit}')}"
 
 # TACTILE_CONFIG=debug builds much faster while working on it.
 CONFIG="${TACTILE_CONFIG:-release}"
+python3 scripts/make_search_index.py # every setting, for the search
 swift build -c "$CONFIG" --arch arm64
 
 rm -rf "$APP"
@@ -26,7 +27,7 @@ if [[ ! -f Resources/AppIcon.icns ]]; then
   done
   iconutil -c icns "$ICONDIR" -o Resources/AppIcon.icns
 fi
-cp Resources/AppIcon.icns "$APP/Contents/Resources/"
+cp Resources/AppIcon.icns "$APP/Contents/Resources/"; cp -R Resources/Mac "$APP/Contents/Resources/"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -44,16 +45,40 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSUIElement</key><true/>
   <key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>local.tactile.Tactile</string><key>CFBundleURLSchemes</key><array><string>tactile</string></array></dict></array>
   <key>NSHighResolutionCapable</key><true/>
-  <key>NSCameraUsageDescription</key><string>The camera powers the notch mirror, presence detection, hand gestures, posture reminders and theft-alarm photos. Frames are analysed on this Mac and never stored, except alarm photos.</string>
-  <key>NSMicrophoneUsageDescription</key><string>Tactile listens for claps and whistles and shows a noise meter. Audio is analysed live and never recorded.</string>
+  <key>NSCameraUsageDescription</key><string>The camera powers the notch mirror, presence detection, hand gestures, posture reminders, the photo booth, the scanner, head and hand control and theft-alarm photos. Frames are analysed on this Mac and never stored, except the pictures you take and alarm photos.</string>
+  <key>NSMicrophoneUsageDescription</key><string>Tactile listens for claps and whistles, writes down what you dictate, changes your voice in calls and shows a noise meter. Audio is analysed on this Mac and never kept.</string>
+  <key>NSSpeechRecognitionUsageDescription</key><string>Dictation turns your voice into text on this Mac. Nothing is sent anywhere.</string>
+  <key>NSMotionUsageDescription</key><string>Tactile reads how your headphones move, so a nod or a shake can answer for you.</string>
+  <key>NSLocalNetworkUsageDescription</key><string>Tactile looks for the devices on your Wi-Fi, to show who is on it.</string>
   <key>NSAudioCaptureUsageDescription</key><string>Tactile changes the volume and equaliser of your apps, and turns what is playing into the notch visualizer. Nothing is recorded.</string>
-  <key>NSBluetoothAlwaysUsageDescription</key><string>Tactile shows your Bluetooth devices and their battery levels, and can lock the Mac when a device walks away.</string>
-  <key>NSLocationUsageDescription</key><string>macOS only shares the Wi-Fi network name with apps that have Location access. Tactile uses it for network-based actions.</string>
-  <key>NSLocationWhenInUseUsageDescription</key><string>macOS only shares the Wi-Fi network name with apps that have Location access. Tactile uses it for network-based actions.</string>
+  <key>NSBluetoothAlwaysUsageDescription</key><string>Tactile shows your Bluetooth devices and their battery levels, and can lock the Mac when a device walks away, and helps you find lost AirPods.</string>
+  <key>NSLocationUsageDescription</key><string>macOS only shares the Wi-Fi network name with apps that have Location access. Tactile uses it for network-based actions, and for the weather outside if you turn that on.</string>
+  <key>NSLocationWhenInUseUsageDescription</key><string>macOS only shares the Wi-Fi network name with apps that have Location access. Tactile uses it for network-based actions, and for the weather outside if you turn that on.</string>
   <key>NSCalendarsFullAccessUsageDescription</key><string>The notch shows your upcoming events.</string>
   <key>NSAppleEventsUsageDescription</key><string>Tactile reads what is playing in Music and Spotify to show it in the notch, switches Dark Mode with the room's light, and restarts, logs out or empties the Trash when you ask the launcher to.</string>
 </dict></plist>
 PLIST
+
+# The microphone for the voice changer: only put in place when someone asks for it
+MIC="$APP/Contents/Resources/TactileMic.driver"
+mkdir -p "$MIC/Contents/MacOS"
+clang -O2 -Wall -arch arm64 -mmacosx-version-min=14.0 -bundle -framework CoreAudio -framework CoreFoundation Sources/TactileMic/mic.c -o "$MIC/Contents/MacOS/TactileMic"
+cat > "$MIC/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleIdentifier</key><string>local.tactile.mic</string>
+  <key>CFBundleName</key><string>TactileMic</string>
+  <key>CFBundleExecutable</key><string>TactileMic</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundlePackageType</key><string>BNDL</string>
+  <key>CFBundleShortVersionString</key><string>$VERSION</string>
+  <key>CFBundleVersion</key><string>$BUILD</string>
+  <key>CFPlugInFactories</key><dict><key>7E4A4F0C-2B5D-4C0B-9E57-3D1A5F6C8B21</key><string>TactileMic_Create</string></dict>
+  <key>CFPlugInTypes</key><dict><key>443ABAB8-E7B3-491A-B985-BEB9187030DB</key><array><string>7E4A4F0C-2B5D-4C0B-9E57-3D1A5F6C8B21</string></array></dict>
+</dict></plist>
+PLIST
+codesign --force --sign "${IDENTITY:--}" "$MIC"
 
 # The Mac widgets
 EXT="$APP/Contents/PlugIns/TactileWidgets.appex"

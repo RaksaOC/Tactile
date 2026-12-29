@@ -285,7 +285,7 @@ struct LauncherPage: View {
     ]
 
     var body: some View {
-        PageForm(heroHeight: 178) {
+        PageForm(heroHeight: 178, wide: 700) {
             VStack(alignment: .leading, spacing: 16) {
                 HStack {
                     Text(store.config.launcher.hotKey == .none ? "Pick a shortcut" : store.config.launcher.hotKey.label).font(.giant(34))
@@ -314,7 +314,7 @@ struct LauncherPage: View {
                 Picker("Shortcut", selection: $store.config.launcher.hotKey) { ForEach(LaunchHotKey.choices) { Text($0.label).tag($0) } }
                 Toggle("Find files", isOn: $store.config.launcher.files)
                 LabeledContent("What you pick moves up") { Button("Forget") { LaunchMemory.shared.clear() } }
-            } footer: { Footnote("Tab shows more actions, ⌘↩ shows a file in the Finder, ⌘C copies.") }
+            }
             Section {
                 ForEach($store.config.launcher.links) { $l in
                     HStack(spacing: 10) {
@@ -326,7 +326,7 @@ struct LauncherPage: View {
                     .textFieldStyle(.roundedBorder).labelsHidden()
                 }
                 Button { store.config.launcher.links.append(QuickLink(keyword: "", name: "", url: "https://")) } label: { Label("Add link", systemImage: "plus") }
-            } header: { Text("Links") } footer: { Footnote("Type the keyword, then your search. {query} is where it goes; without it the link just opens. The first one also catches what nothing else matches.") }
+            } header: { Text("Links") } footer: { Footnote("{query} is what you type after the keyword.") }
             Section {
                 ForEach($store.config.launcher.snippets) { $s in
                     HStack(alignment: .top, spacing: 10) {
@@ -337,7 +337,7 @@ struct LauncherPage: View {
                     .textFieldStyle(.roundedBorder).labelsHidden()
                 }
                 Button { store.config.launcher.snippets.append(Snippet(keyword: "", text: "")) } label: { Label("Add snippet", systemImage: "plus") }
-            } header: { Text("Snippets") } footer: { Footnote("Type the keyword to paste the text where you are. {date}, {time} and {clipboard} are filled in.") }
+            } header: { Text("Snippets") } footer: { Footnote("{date}, {time} and {clipboard} are filled in.") }
         }
     }
 

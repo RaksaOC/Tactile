@@ -59,7 +59,7 @@ export interface Legend {
   ic?: string; fn?: string;
   /** a modifier: its sign over its word, `end` for the ones right of the space bar */
   sign?: string; word?: string; end?: boolean;
-  touch?: boolean; globe?: boolean; arrows?: boolean;
+  touch?: boolean; bar?: boolean; globe?: boolean; arrows?: boolean;
 }
 export type KeyRow = [width: number, legend: Legend][];
 /** A key cap: its centre from the top left of the well, its size and its legend. */

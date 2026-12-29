@@ -311,6 +311,7 @@ enum ActionRunner {
         case .ringLight: RingLight.shared.toggle()
         case .chargeFull: ChargeController.shared.chargeFull()
         case .switcher: SwitcherController.shared.toggle()
+        default: Extras.run(action.kind)
         }
     }
 

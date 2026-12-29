@@ -12,15 +12,13 @@ struct HapticSections: View {
         }
         if c.enabled {
             Section {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 128), spacing: 10)], spacing: 10) { ForEach(HapticTexture.allCases) { texture($0) } }.padding(.vertical, 6)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 128), spacing: 10)], spacing: 10) { ForEach(HapticTexture.allCases) { t in texture(t).tryOn { $0.gestures.texture = t } } }.padding(.vertical, 6)
                 if c.texture != .off {
                     SliderRow(title: "Strength", value: $store.config.gestures.textureStrength, range: 0...1) { "\(Int($0 * 100))%" }
                     SliderRow(title: c.texture.beat == nil ? "Spacing" : "Pace", value: $store.config.gestures.textureSpacing, range: 0.4...2) { String(format: "%.1f×", $0) }
                     Toggle("Also while scrolling with two fingers", isOn: $store.config.gestures.textureTwoFingers)
                 }
-            } header: { Text("Texture while you move") } footer: {
-                if c.texture.beat != nil { Footnote("Keeps the motor busy while you touch the pad, so it uses a little more battery.") }
-            }
+            } header: { Text("Texture while you move") }
             events("Trackpad", HapticEvent.pad)
             Section("Gestures") {
                 ForEach(HapticEvent.gestures) { row($0) }
@@ -92,7 +90,7 @@ struct HapticSections: View {
                 Button { Haptics.play([.custom1, .custom2, .custom3][drawing]) } label: { Label("Play", systemImage: "play.fill") }
                 Button("Clear") { for i in 0..<16 { set(i, 0) } }
                 Spacer()
-                Footnote("Click a bar to make it stronger")
+                
             }
         } header: { Text("Draw your own") }
     }
@@ -126,7 +124,7 @@ struct PulseStrip: View {
     }
 }
 
-private struct TextureSwatch: View {
+struct TextureSwatch: View {
     let texture: HapticTexture
     var body: some View {
         Canvas { ctx, s in
@@ -141,6 +139,12 @@ private struct TextureSwatch: View {
             case .grain: for i in 0..<5 { var p = Path(); let y = H * (0.15 + 0.175 * Double(i)); p.move(to: CGPoint(x: 0, y: y)); p.addCurve(to: CGPoint(x: W, y: y), control1: CGPoint(x: W * 0.3, y: y - 9), control2: CGPoint(x: W * 0.7, y: y + 9)); ctx.stroke(p, with: .foreground, lineWidth: 1.2) }
             case .ribs: for i in 0..<Int(W / 10) { line(CGPoint(x: Double(i) * 10 + 5, y: 5), CGPoint(x: Double(i) * 10 + 5, y: H - 5), 3) }
             case .gravel: for _ in 0..<38 { dot(rnd() * W, rnd() * H, 1 + rnd() * 2.4) }
+            case .zip: for i in 0..<Int(W / 6) { let up = i % 2 == 0; ctx.fill(Path(CGRect(x: Double(i) * 6, y: up ? H * 0.22 : H * 0.5, width: 4, height: H * 0.28)), with: .foreground) }
+            case .sand: for _ in 0..<150 { dot(rnd() * W, rnd() * H, 0.5 + rnd() * 0.6) }
+            case .corduroy: for i in 0..<Int(W / 16) { for k in [3.0, 7.0] { line(CGPoint(x: Double(i) * 16 + k, y: 3), CGPoint(x: Double(i) * 16 + k, y: H - 3), 2) } }
+            case .bubbleWrap: for y in 0..<3 { for x in 0..<Int(W / 16) + 1 { ctx.stroke(Path(ellipseIn: CGRect(x: Double(x) * 16 + (y % 2 == 0 ? 0 : 8) - 6, y: Double(y) * 15 + 1, width: 12, height: 12)), with: .foreground, lineWidth: rnd() > 0.6 ? 3 : 1.3) } }
+            case .rope: for i in 0..<Int(W / 11) + 1 { var p = Path(); let x = Double(i) * 11 - 6; p.move(to: CGPoint(x: x, y: H * 0.72)); p.addCurve(to: CGPoint(x: x + 16, y: H * 0.28), control1: CGPoint(x: x + 9, y: H * 0.72), control2: CGPoint(x: x + 7, y: H * 0.28)); ctx.stroke(p, with: .foreground, lineWidth: 3) }
+            case .stairs: var p = Path(); let n = 5.0; p.move(to: CGPoint(x: 0, y: H)); for k in 0..<Int(n) { let y = H - H * 0.9 * Double(k + 1) / n; p.addLine(to: CGPoint(x: W * Double(k) / n, y: y)); p.addLine(to: CGPoint(x: W * Double(k + 1) / n, y: y)) }; ctx.stroke(p, with: .foreground, lineWidth: 2.5)
             case .grid: for i in 0...Int(W / 14) { line(CGPoint(x: Double(i) * 14, y: 0), CGPoint(x: Double(i) * 14, y: H), 1) }; for i in 0...3 { line(CGPoint(x: 0, y: Double(i) * 14), CGPoint(x: W, y: Double(i) * 14), 1) }
             case .cobble: for y in 0..<2 { for x in 0..<Int(W / 20) + 1 { dot(Double(x) * 20 + (y == 0 ? 4 : 14), Double(y) * 21 + 11, 8) } }
             case .engine: for i in 0..<18 { let x = W * (1 - pow(1 - Double(i) / 18, 1.8)); line(CGPoint(x: W - x, y: H * 0.2), CGPoint(x: W - x, y: H * 0.8), 2) }

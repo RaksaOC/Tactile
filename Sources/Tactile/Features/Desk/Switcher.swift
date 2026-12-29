@@ -369,7 +369,7 @@ struct SwitcherPage: View {
     private let keys: [(String, String)] = [("Tab  →", "Next"), ("⇧Tab  ←", "Back"), ("`", "This app only"), ("W", "Close"), ("M", "Minimise"), ("H", "Hide"), ("↑ ↓", "Rows"), ("↩", "Switch"), ("Q", "Quit"), ("F", "Full screen"), ("D", "Next screen"), ("Esc", "Never mind")]
 
     var body: some View {
-        PageForm(heroHeight: 212) {
+        PageForm(heroHeight: 212, wide: 680) {
             VStack(alignment: .leading, spacing: 18) {
                 HStack {
                     Text(store.config.switcher.key == .none ? "Pick a shortcut" : store.config.switcher.key.label).font(.giant(34))
@@ -388,13 +388,13 @@ struct SwitcherPage: View {
             Section {
                 Toggle("Switcher", isOn: $store.config.switcher.enabled)
                 Picker("Shortcut", selection: $store.config.switcher.key) { ForEach(SwitchKey.allCases) { Text($0.label).tag($0) } }
-            } footer: { Footnote("Hold the first key, press Tab until you reach the window, and let go. A quick tap goes back to the last window.") }
+            }
             Section {
                 Toggle("Show a picture of each window", isOn: $store.config.switcher.previews)
                 if store.config.switcher.previews, !allowed {
                     LabeledContent("Needs Screen Recording") { Button("Allow…") { if !CGRequestScreenCaptureAccess(), let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") { NSWorkspace.shared.open(u) } } }
                 }
-            } footer: { Footnote("Pictures stay in memory and are never saved. Without them you get big icons.") }
+            }
             Section {
                 Toggle("Minimised windows", isOn: $store.config.switcher.minimized)
                 Toggle("Windows of hidden apps", isOn: $store.config.switcher.hidden)
@@ -405,7 +405,7 @@ struct SwitcherPage: View {
                 Picker("Open on", selection: $store.config.switcher.place) { ForEach(SwitchPlace.allCases) { Text($0.label).tag($0) } }
                 Toggle("Only windows on that screen", isOn: $store.config.switcher.thisScreen).disabled(store.config.switcher.place == .all)
                 Toggle("Bring the window to that screen", isOn: $store.config.switcher.bring).disabled(store.config.switcher.place == .all)
-            } header: { Text("Several screens") } footer: { Footnote("Windows carry the number of their screen, counted from the left. A full screen window stays on its own screen.") }
+            } header: { Text("Several screens") }
         }
         .onReceive(timer) { _ in allowed = WindowPreviews.allowed }
     }

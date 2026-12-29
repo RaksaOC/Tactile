@@ -151,10 +151,15 @@ final class FanController: ObservableObject {
         tick()
     }
 
+    /// A speed from outside, for a tune. A hot Mac doesn't dance.
+    private var tune: Double?
+    func play(_ v: Double?) { tune = v; tick() }
+
     private func tick() {
         thermal = ThermalSensors.shared.summary()
         guard ready, !asleep, !ConfigStore.pretend, !thermal.fans.isEmpty else { return }
         order = brain.decide(config, heat: thermal.soc, hottest: thermal.socMax, charger: PortMonitor.shared.battery.external)
+        if let t = tune, thermal.socMax < 95 { order = .speed(t) }
         rescuing = brain.rescuing
         guard case .speed(let v) = order else { letGo(); return }
         guard failures < 3 else { message = message ?? "The fans didn't answer."; return }
@@ -203,18 +208,7 @@ struct FanWheel: View {
         ZStack {
             Circle().stroke(.white.opacity(0.12), lineWidth: size * 0.07)
             Circle().trim(from: 0, to: min(max(share, 0), 1)).stroke(AngularGradient(colors: [Dawn.amber, Dawn.tangerine], center: .center, startAngle: .zero, endAngle: .degrees(360)), style: StrokeStyle(lineWidth: size * 0.07, lineCap: .round)).rotationEffect(.degrees(-90))
-            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: calm || rpm < 1)) { t in
-                Canvas { ctx, s in
-                    let c = CGPoint(x: s.width / 2, y: s.height / 2), r = s.width / 2
-                    // slower than real, so the eye can follow it
-                    ctx.translateBy(x: c.x, y: c.y); ctx.rotate(by: .degrees((t.date.timeIntervalSinceReferenceDate * rpm / 14).truncatingRemainder(dividingBy: 360)))
-                    for _ in 0..<7 {
-                        var p = Path(); p.move(to: CGPoint(x: 0, y: -r * 0.2)); p.addQuadCurve(to: CGPoint(x: r * 0.5, y: -r * 0.84), control: CGPoint(x: -r * 0.05, y: -r * 0.75)); p.addQuadCurve(to: CGPoint(x: r * 0.18, y: -r * 0.1), control: CGPoint(x: r * 0.42, y: -r * 0.35)); p.closeSubpath()
-                        ctx.fill(p, with: .color(Dawn.cream.opacity(rpm < 1 ? 0.35 : 0.9))); ctx.rotate(by: .degrees(360 / 7))
-                    }
-                    ctx.fill(Path(ellipseIn: CGRect(x: -r * 0.2, y: -r * 0.2, width: r * 0.4, height: r * 0.4)), with: .color(Dawn.tangerine))
-                }
-            }
+            FanLayer(rpm: calm ? 0 : rpm, faint: rpm < 1)
             .padding(size * 0.12)
         }
         .frame(width: size, height: size)
@@ -278,7 +272,7 @@ struct FansPage: View {
 
     var body: some View {
         let t = fans.thermal, c = store.config.fans
-        PageForm {
+        PageForm(wide: 640) {
             if t.fans.isEmpty {
                 VStack(spacing: 10) { Image(systemName: "fan.slash").font(.system(size: 34)); Text("This Mac has no fans").font(.headline) }.frame(height: 120)
             } else {
@@ -320,11 +314,10 @@ struct FansPage: View {
                         HStack { Text("Start from"); Spacer(); Button("Calm") { store.config.fans.points = FanConfig.calm }; Button("Cool") { store.config.fans.points = FanConfig.cool } }
                     }
                     if c.mode != .auto { Toggle("Only on the charger", isOn: $store.config.fans.chargerOnly) }
-                } footer: {
-                    if c.mode != .auto { Footnote("At 100° the fans go to full by themselves, whatever is set here.") }
                 }
                 .disabled(!fans.ready)
                 if let m = fans.message { Section { Label(m, systemImage: "exclamationmark.triangle.fill") } }
+                FanMusicSection()
                 if fans.ready { Section { Button("Remove the fan helper") { fans.uninstall() } } }
             }
         }

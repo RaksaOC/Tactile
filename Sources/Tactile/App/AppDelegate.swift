@@ -91,6 +91,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         WallpaperController.shared.shutdown()
         RingLight.shared.shutdown()
         HapticPlayer.shared.stop()
+        Extras.shutdown()
     }
 
     // MARK: Hardware features
@@ -133,13 +134,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         LauncherController.shared.start()
         SwitcherController.shared.start()
         FanController.shared.start()
+        DeskBook.shared.start()
         WallpaperController.shared.start()
+        ScreenSaver.shared.start()
+        ShotCopy.shared.start()
         RingLight.shared.start()
         AgentWatch.shared.start()
         Alive.shared.prepare() // ready before the first panel
         Updates.shared.start()
         WidgetsController.shared.start()
         WidgetFeed.shared.start()
+        Extras.start()
         AwakeController.shared.$engaged.combineLatest(AwakeController.shared.$session.map { $0 != nil })
             .removeDuplicates { $0 == $1 }.receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.updateStatusIcon() }.store(in: &cancellables)

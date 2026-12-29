@@ -199,6 +199,7 @@ final class LidAngleSensor {
 
     /// Called on the main thread when the angle changes (degrees, 0 = closed).
     func observe(_ key: String, _ f: @escaping (Double) -> Void) { observers[key] = f }
+    func unobserve(_ key: String) { observers[key] = nil }
 
     @discardableResult
     private func open() -> Bool {

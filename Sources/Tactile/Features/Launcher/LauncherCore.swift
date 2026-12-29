@@ -278,8 +278,8 @@ final class LaunchCatalog {
             cmd("restart", "Restart…", "arrow.clockwise", "reboot", LaunchItem.ink) { SystemPower.ask(.restart) },
             cmd("shutdown", "Shut Down…", "power", "turn off", LaunchItem.ink) { SystemPower.ask(.shutDown) },
             cmd("trash", "Empty Trash", "trash.fill", "bin delete", LaunchItem.red, after: .confirm("Deletes it for good. ↩ again to empty the Trash.")) { SystemPower.emptyTrash() },
-            cmd("eject", "Eject All Disks", "eject.fill", "unmount usb", LaunchItem.ink) { SystemPower.ejectAll() },
         ]
+        l += ActionKind.extras.map { act($0, $0.extra.label, $0 == .ejectAll ? "unmount usb disks" : $0 == .pickColour ? "color picker" : $0 == .captureText ? "ocr" : "") }
         if FocusTimer.shared.running { l.append(cmd("timerstop", "Stop Timer", "timer", "focus cancel") { FocusTimer.shared.cancel() }) }
         if ChargeController.shared.supported, c.charge.enabled {
             l.append(ChargeController.shared.brain.run == nil ? cmd("full", "Charge to 100% Once", "bolt.fill", "battery full") { ChargeController.shared.chargeFull() }

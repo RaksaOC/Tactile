@@ -146,7 +146,7 @@ struct LowBatteryCard: View {
             LowBatteryPicture(look: c.look, saved: saved).frame(width: 44, height: 44)
             VStack(alignment: .leading, spacing: 1) {
                 Text(saved ? "Charging" : c.title).font(.system(size: 14, weight: .bold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.7)
-                Text(saved ? "That was close" : minutes > 0 ? "About \(Self.time(minutes)) left" : "Plug in the charger").font(.system(size: 11.5, weight: .medium, design: .rounded)).foregroundStyle(.white.faint(0.6)).lineLimit(1)
+                Text(saved ? "That was close" : minutes > 0 ? "About \(Self.time(minutes)) left" : "Plug in the charger").font(.system(size: 11.5, weight: .medium, design: .rounded)).foregroundStyle(.lit.faint(0.6)).lineLimit(1)
             }
             Spacer(minLength: 4)
             Text("\(percent)%").font(.system(size: 22, weight: .heavy, design: .rounded)).monospacedDigit().foregroundStyle(saved ? Color.savedGreen : .lowRed).fixedSize()
@@ -291,7 +291,7 @@ struct LowBatterySection: View {
             Toggle("Alert me when the battery is low", isOn: $store.config.charge.low.enabled)
             if c.enabled {
                 SliderRow(title: "At", value: Binding(get: { c.level }, set: { store.config.charge.low.level = $0.rounded() }), range: 3...50) { "\(Int($0))%" }
-                HStack(spacing: 10) { ForEach(LowBatteryLook.allCases) { l in choice(l, c.look == l) } }.padding(.vertical, 4)
+                HStack(spacing: 10) { ForEach(LowBatteryLook.allCases) { l in choice(l, c.look == l).tryOn { $0.charge.low.look = l } } }.padding(.vertical, 4)
                 TextField("Message", text: $store.config.charge.low.message, prompt: Text("Battery is low"))
                 Toggle("Stay beside the notch until I plug in", isOn: $store.config.charge.low.stays)
                 Picker("Remind me again", selection: $store.config.charge.low.again) {

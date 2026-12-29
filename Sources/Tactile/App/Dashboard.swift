@@ -5,16 +5,19 @@ import SwiftUI
 struct DashboardPage: View {
     @ObservedObject var store: ConfigStore
     let go: (Page) -> Void
+    @ObservedObject private var ed = DashEditor.shared
 
     var body: some View {
         GeometryReader { g in
-            ScrollView { DashboardGrid(store: store, width: g.size.width - 48, go: go).padding(24) }
+            if ed.on { DashArranger(store: store, width: g.size.width - 48) { DashCardView(item: $0, store: store, width: g.size.width - 48, go: { _ in }) } }
+            else { ScrollView { DashboardGrid(store: store, width: g.size.width - 48, go: go).padding(24) } }
         }
+        .onDisappear { ed.on = false }
         .live({
-            StatsSampler.shared.retain(); MotionHub.shared.retainUI(); LightController.shared.retainUI()
+            StatsSampler.shared.retain(); MotionHub.shared.retainUI(calm: true); LightController.shared.retainUI()
             NetworkLab.shared.retain(); DiskMonitor.shared.retain(); BluetoothMonitor.shared.refresh()
         }, {
-            StatsSampler.shared.release(); MotionHub.shared.releaseUI(); LightController.shared.releaseUI()
+            StatsSampler.shared.release(); MotionHub.shared.releaseUI(calm: true); LightController.shared.releaseUI()
             NetworkLab.shared.release(); DiskMonitor.shared.release()
         })
     }
@@ -25,40 +28,43 @@ struct DashboardGrid: View {
     let width: CGFloat
     let go: (Page) -> Void
 
-    private let gap: CGFloat = 14
-    private var wide: Bool { width > 880 }
-
     /// Every part listens to its own numbers, so a busy sensor redraws one card and not the page.
     var body: some View {
-        VStack(alignment: .leading, spacing: gap) {
-            HStack(spacing: gap) {
-                BatteryCard(store: store, go: go).frame(width: (width - gap) * 0.38)
-                LoadCard(go: go)
-            }
-            .frame(height: 216)
-            if wide {
-                HStack(spacing: gap) {
-                    NetworkCard(go: go).frame(width: (width - gap * 3) * 0.32)
-                    StorageCard(go: go).frame(width: (width - gap * 3) * 0.26)
-                    HeatCard(go: go)
-                    DevicesCard(go: go).frame(width: (width - gap * 3) * 0.2)
-                }
-                .frame(height: 128)
-            } else {
-                HStack(spacing: gap) { NetworkCard(go: go); StorageCard(go: go) }.frame(height: 128)
-                HStack(spacing: gap) { HeatCard(go: go); DevicesCard(go: go) }.frame(height: 128)
-            }
-            SwitchBoard(store: store, columns: width > 940 ? 4 : 3, go: go).padding(.top, 14)
-            title("Worth a try").padding(.top, 18)
-            Showcase(store: store, width: width, gap: gap, go: go)
-            title("Sensors").padding(.top, 18)
-            SensorStrip(go: go).frame(height: 150)
+        DashLayout { ForEach(store.config.dashboard.all) { i in DashCardView(item: i, store: store, width: width, go: go).dashSpan(i.size) } }.frame(width: width)
+    }
+}
+
+/// One thing on the dashboard.
+struct DashCardView: View {
+    let item: DashItem
+    @ObservedObject var store: ConfigStore
+    let width: CGFloat
+    let go: (Page) -> Void
+
+    var body: some View {
+        switch item.kind {
+        case .battery: BatteryCard(store: store, go: go)
+        case .load: LoadCard(go: go)
+        case .sensors: SensorStrip(go: go)
+        case .network: NetworkCard(go: go)
+        case .storage: StorageCard(go: go)
+        case .heat: HeatCard(go: go)
+        case .devices: DevicesCard(go: go)
+        case .wrapped: WrappedStrip(store: store, wide: item.size.wide, go: go)
+        case .features: SwitchBoard(store: store, columns: width > 940 ? 4 : 3, go: go)
+        case .tryout: VStack(alignment: .leading, spacing: 14) { Text("Worth a try").font(.giant(26)).tracking(-0.5).foregroundStyle(Dawn.text).accessibilityAddTraits(.isHeader); Showcase(store: store, width: width, gap: DashPack.gap, go: go) }.padding(.top, 14)
+        case .clock: ClockCard(go: go)
+        case .timer: TimerCard(go: go)
+        case .music: MusicCard(go: go)
+        case .awake: AwakeCard(go: go)
+        case .lid: single { LidSense(go: go) }
+        case .tilt: single { TiltSense(go: go) }
+        case .light: single { LightSense(go: go) }
+        case .signal: single { SignalSense(go: go) }
+        case .slaps: single { SlapSense(go: go) }
         }
     }
-
-    private func title(_ t: String) -> some View {
-        Text(t).font(.giant(26)).tracking(-0.5).foregroundStyle(Dawn.text).accessibilityAddTraits(.isHeader)
-    }
+    private func single<V: View>(@ViewBuilder _ v: () -> V) -> some View { v().slab(24).environment(\.colorScheme, .dark).foregroundStyle(.white) }
 }
 
 // MARK: - Cards
@@ -118,11 +124,12 @@ private struct BatteryCard: View {
                     }
                 }
                 .frame(height: 30)
-                HStack(spacing: 14) {
+                ViewThatFits(in: .horizontal) { HStack(spacing: 14) {
                     fact("heart.fill", "\(Int(b.health))%", "Health")
                     fact("arrow.triangle.2.circlepath", "\(b.cycles) cycles", "Cycles")
                     if b.temperature > 0 { fact("thermometer.medium", "\(Int(b.temperature.rounded()))°", "Battery heat") }
                 }
+                HStack(spacing: 12) { fact("heart.fill", "\(Int(b.health))%", "Health"); if b.temperature > 0 { fact("thermometer.medium", "\(Int(b.temperature.rounded()))°", "Battery heat") } } }
                 .padding(.top, 14)
             }
         }
@@ -147,26 +154,25 @@ private struct LoadCard: View {
     var body: some View {
         let mem = s.memTotal > 0 ? s.memUsed / s.memTotal : 0
         DashCard(page: .stats, go: go, inset: 0) {
-            ZStack(alignment: .bottom) {
+            GeometryReader { g in let d = min(94, (g.size.width - 24) / 3 - 16); ZStack(alignment: .bottom) {
                 Sparkline(values: s.cpuHistory.measured, range: 0...1, color: Dawn.tangerine).frame(height: 46).opacity(0.8).accessibilityHidden(true)
                 HStack(spacing: 0) {
-                    dial("Processor", s.cpu, "Load \(String(format: "%.1f", s.load[0]))", Dawn.tangerine)
-                    dial("Memory", mem, "\(Bytes.text(s.memUsed)) used", Dawn.amber)
-                    dial("Graphics", s.gpu, "\(Bytes.text(s.gpuMemory)) used", Dawn.sky)
+                    dial(d, "Processor", s.cpu, "Load \(String(format: "%.1f", s.load[0]))", Dawn.tangerine)
+                    dial(d, "Memory", mem, "\(Bytes.text(s.memUsed)) used", Dawn.amber)
+                    dial(d, "Graphics", s.gpu, "\(Bytes.text(s.gpuMemory)) used", Dawn.sky)
                 }
                 .padding(.horizontal, 12).padding(.top, 18).frame(maxHeight: .infinity, alignment: .top)
-            }
+            } }
         }
     }
 
-    private func dial(_ name: String, _ v: Double, _ line: String, _ tint: Color) -> some View {
+    private func dial(_ d: CGFloat, _ name: String, _ v: Double, _ line: String, _ tint: Color) -> some View {
         VStack(spacing: 5) {
             ZStack {
-                Circle().stroke(.white.opacity(0.11), lineWidth: 11)
-                Circle().trim(from: 0, to: min(max(v, 0.004), 1)).stroke(tint, style: StrokeStyle(lineWidth: 11, lineCap: LookBook.shared.theme.surface == .sharp ? .butt : .round)).rotationEffect(.degrees(-90))
-                Text("\(Int((v * 100).rounded()))").font(.giant(27)).monospacedDigit().contentTransition(.numericText())
+                GaugeLayer(value: v, width: 11, tint: tint)
+                Text("\(Int((v * 100).rounded()))").font(.giant(27)).monospacedDigit()
             }
-            .frame(width: 94, height: 94).padding(5).animation(.easeOut(duration: 0.5), value: v)
+            .frame(width: d, height: d).padding(5)
             VStack(spacing: 1) {
                 Text(name).font(.system(size: 13, weight: .bold))
                 Text(line).font(.system(size: 11, weight: .medium)).monospacedDigit().foregroundStyle(.white.faint(0.6)).lineLimit(1)
@@ -244,7 +250,7 @@ private struct HeatCard: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 8) {
                     CardHead(title: "Heat", symbol: "thermometer.medium", tint: t.soc > 90 ? .lowRed : Dawn.amber)
-                    Text(t.soc > 0 ? "\(Int(t.soc.rounded()))°" : "–").font(.giant(23)).monospacedDigit().contentTransition(.numericText())
+                    Text(t.soc > 0 ? "\(Int(t.soc.rounded()))°" : "–").font(.giant(23)).monospacedDigit()
                     Spacer(minLength: 0)
                     Text(f.map { $0.actual < 1 ? "Fans off" : "\(Int($0.actual)) rpm" } ?? String(format: "%.0f W", t.systemWatts)).font(.system(size: 11.5, weight: .medium)).monospacedDigit().foregroundStyle(.white.faint(0.6)).lineLimit(1)
                 }
@@ -252,6 +258,38 @@ private struct HeatCard: View {
                 if let f { FanWheel(rpm: f.actual, share: f.max > 0 ? f.actual / f.max : 0, size: 62) }
             }
         }
+    }
+}
+
+/// The year so far, in a line.
+private struct WrappedStrip: View {
+    @ObservedObject var store: ConfigStore
+    let wide: Int
+    let go: (Page) -> Void
+    @ObservedObject private var t = Tally.shared
+
+    var body: some View {
+        let year = String(Tally.day().prefix(4)), on = store.config.fun.tally, hours = Int(t.book.day(year).reduce(0, +) / 60), won = t.book.won.count
+        Button { go(.wrapped) } label: {
+            HStack(alignment: .bottom, spacing: 22) {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 7) { Image(systemName: "trophy.fill").font(.system(size: 13, weight: .bold)); Text("Wrapped \(year)").font(.system(size: 12, weight: .bold)).lineLimit(1) }
+                    Spacer(minLength: 0)
+                    Text(on || hours > 0 ? "\(hours) \(hours == 1 ? "hour" : "hours") together" : "Count your year").font(.giant(wide == 6 ? 25 : 32)).tracking(-0.6).lineLimit(1).minimumScaleFactor(0.55)
+                    Text(on || won > 0 ? "\(won) of \(Award.all.count) achievements" : "Clicks, scrolling and slaps. Only numbers").font(.system(size: 12, weight: .semibold)).opacity(0.8).lineLimit(1).padding(.top, 2)
+                }
+                .frame(maxHeight: .infinity, alignment: .leading)
+                if wide > 6 {
+                    Spacer(minLength: 0)
+                    ForEach(wide == 12 ? [Tallied.clicks, .scrolled, .slaps] : [Tallied.clicks], id: \.self) { k in
+                        VStack(alignment: .leading, spacing: 0) { Text(t.book.total(k, year).formatted(.number.notation(.compactName).precision(.significantDigits(1...3)))).font(.giant(24)); Text(k.label).font(.system(size: 11.5, weight: .bold)).opacity(0.75) }.fixedSize()
+                    }
+                }
+            }
+            .foregroundStyle(Dawn.mark).padding(18).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .background(LinearGradient(colors: [Dawn.tangerine, Dawn.amber], startPoint: .topLeading, endPoint: .bottomTrailing)).clipShape(RoundedRectangle(cornerRadius: corner(24), style: .continuous)).contentShape(Rectangle())
+        }
+        .buttonStyle(PressableButtonStyle()).onAppear { t.refresh() }
     }
 }
 
@@ -276,6 +314,66 @@ private struct DevicesCard: View {
                 Spacer(minLength: 0)
                 Text((l.count > 2 ? "\(l.count - 2) more · " : "") + (used == 0 ? "No ports in use" : used == 1 ? "1 port in use" : "\(used) ports in use")).font(.system(size: 11.5, weight: .medium)).foregroundStyle(.white.faint(0.6)).lineLimit(1)
             }
+        }
+    }
+}
+
+// MARK: - More of them
+
+private struct ClockCard: View {
+    let go: (Page) -> Void
+    var body: some View {
+        DashCard(page: .timer, go: go) {
+            TimelineView(.everyMinute) { t in
+                VStack(alignment: .leading, spacing: 6) {
+                    CardHead(title: t.date.formatted(.dateTime.weekday(.wide)), symbol: "clock.fill", tint: Dawn.amber)
+                    Spacer(minLength: 0)
+                    Text(t.date.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute())).font(.giant(44)).tracking(-1.2).monospacedDigit().lineLimit(1).minimumScaleFactor(0.4)
+                    Text(t.date.formatted(.dateTime.day().month(.wide))).font(.system(size: 11.5, weight: .medium)).foregroundStyle(.white.faint(0.6)).lineLimit(1)
+                }
+            }
+        }
+    }
+}
+/// A card with buttons of its own on it.
+private struct ToolCard<A: View, B: View>: View {
+    let page: Page, title: String, symbol: String, tint: Color, go: (Page) -> Void
+    @ViewBuilder let words: A
+    @ViewBuilder let buttons: B
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            CardHead(title: title, symbol: symbol, tint: tint)
+            words
+            Spacer(minLength: 0)
+            HStack(spacing: 7) { buttons }
+        }
+        .padding(18).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).slab(24).environment(\.colorScheme, .dark).foregroundStyle(.white).contentShape(Rectangle()).onTapGesture { go(page) }
+    }
+}
+private struct TimerCard: View {
+    let go: (Page) -> Void
+    @ObservedObject private var t = FocusTimer.shared
+    var body: some View {
+        ToolCard(page: .timer, title: "Focus", symbol: "timer", tint: Dawn.tangerine, go: go) { Text(t.running ? FocusTimer.format(t.remaining) : "Ready").font(.giant(27)).monospacedDigit().lineLimit(1) } buttons: {
+            if t.running { Button("Stop") { t.cancel() }.buttonStyle(SmallPill()) } else { ForEach([15, 25, 50], id: \.self) { m in Button("\(m) min") { t.start(minutes: Double(m)) }.buttonStyle(SmallPill()) } }
+        }
+    }
+}
+private struct MusicCard: View {
+    let go: (Page) -> Void
+    @ObservedObject private var n = NowPlaying.shared
+    var body: some View {
+        ToolCard(page: .mixer, title: n.artist.isEmpty ? "Now playing" : n.artist, symbol: "music.note", tint: Dawn.sky, go: go) { Text(n.title.isEmpty ? "Nothing" : n.title).font(.giant(22)).tracking(-0.4).lineLimit(1).minimumScaleFactor(0.6) } buttons: {
+            ForEach([("backward.fill", "Previous", n.previous), (n.isPlaying ? "pause.fill" : "play.fill", "Play or pause", n.togglePlay), ("forward.fill", "Next", n.next)], id: \.1) { b in Button(action: b.2) { Image(systemName: b.0) }.buttonStyle(SmallPill()).accessibilityLabel(b.1) }
+        }
+    }
+}
+private struct AwakeCard: View {
+    let go: (Page) -> Void
+    @ObservedObject private var a = AwakeController.shared
+    var body: some View {
+        ToolCard(page: .awake, title: "Keep awake", symbol: "cup.and.saucer.fill", tint: Dawn.amber, go: go) { Text(a.session == nil ? "Off" : a.session?.until.map { "Until " + $0.formatted(date: .omitted, time: .shortened) } ?? "On").font(.giant(27)).lineLimit(1) } buttons: {
+            if a.session != nil { Button("Turn off") { a.stopSession() }.buttonStyle(SmallPill()) } else { Button("1 hour") { a.startSession(minutes: 60) }.buttonStyle(SmallPill()); Button("Always") { a.startSession(minutes: nil) }.buttonStyle(SmallPill()) }
         }
     }
 }
@@ -367,13 +465,15 @@ private struct FeatureRow: View {
 }
 
 /// A small switch that keeps its colour when the window isn't in front.
-private struct InkSwitch: ToggleStyle {
+struct InkSwitch: ToggleStyle {
+    /// On the dark sidebar.
+    var night = false
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         let on = configuration.isOn
         Button { configuration.isOn.toggle() } label: {
             ZStack(alignment: on ? .trailing : .leading) {
-                Pill().fill(on ? Dawn.tangerine : Dawn.text.opacity(0.2))
+                Pill().fill(on ? Dawn.tangerine : night ? .white.opacity(0.24) : Dawn.text.opacity(0.2))
                 Pill().fill(.white).frame(width: 14, height: 14).padding(2).shadow(color: .black.opacity(0.2), radius: 1, y: 0.5)
             }
             .frame(width: 32, height: 18).contentShape(Rectangle()).opacity(enabled ? 1 : 0.35)
@@ -563,7 +663,7 @@ private struct Sense<V: View>: View {
         Button { go(page) } label: {
             VStack(alignment: .leading, spacing: 4) {
                 Text(name).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.faint(0.65))
-                Text(value).font(.giant(21)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5).contentTransition(.numericText())
+                Text(value).font(.giant(21)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
                 Spacer(minLength: 0)
                 visual.frame(height: 48)
             }

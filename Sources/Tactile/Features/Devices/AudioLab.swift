@@ -77,7 +77,13 @@ final class MicMonitor: ObservableObject {
     private var whistleStart: Double?
     private var whistlePitch: Double = 0
     private var lastWhistle = 0.0
-    private var uiLevel: Float = 0
+    private var uiLevel = silence
+    /// What a microphone that gives nothing at all measures.
+    static let silence = -100.0
+    /// A MacBook unplugs its own microphone when the lid is closed.
+    static var cutOff: Bool { ClamshellSwitch.lidClosed && AVCaptureDevice.default(for: .audio)?.transportType == Int32(kAudioDeviceTransportTypeBuiltIn) }
+    /// The needle jumps up with a sound and sinks again when it is gone.
+    static func needle(_ was: Double, _ db: Double) -> Double { max(was - 1, db, silence) }
     private var uiPublish = 0.0
 
     private var config: AudioConfig { ConfigStore.shared.config.audio }
@@ -109,7 +115,7 @@ final class MicMonitor: ObservableObject {
         let input = engine.inputNode
         let fmt = input.outputFormat(forBus: 0)
         guard fmt.sampleRate > 0 else { return }
-        sampleRate = fmt.sampleRate
+        sampleRate = fmt.sampleRate; uiLevel = Self.silence
         input.removeTap(onBus: 0)
         input.installTap(onBus: 0, bufferSize: 1024, format: fmt) { [weak self] buf, _ in self?.process(buf) }
         do { try engine.start(); running = true } catch { NSLog("Tactile mic: \(error)"); input.removeTap(onBus: 0) }
@@ -160,13 +166,13 @@ final class MicMonitor: ObservableObject {
         var rms: Float = 0
         vDSP_rmsqv(ch, 1, &rms, vDSP_Length(n))
         let db = 20 * log10(max(Double(rms), 1e-5))
-        uiLevel = max(uiLevel * 0.7, Float(db))
+        uiLevel = Self.needle(uiLevel, db)
 
         if ringFill == ring.count, config.whistleEnabled || uiUsers > 0 { detectWhistle(now, db) }
 
         if now - uiPublish > 1.0 / 20 {
             uiPublish = now
-            let l = Double(uiLevel)
+            let l = uiLevel
             DispatchQueue.main.async {
                 self.level = l
                 self.peakLevel = max(l, self.peakLevel - 0.6)
@@ -361,11 +367,14 @@ final class AudioSpectrum: ObservableObject {
         let floats = data.assumingMemoryBound(to: Float.self)
         let stride = interleaved ? channels : 1
         let frames = Int(first.mDataByteSize) / MemoryLayout<Float>.size / stride
-        for f in 0..<frames {
-            mono[fill] = floats[f * stride]
-            fill += 1
-            if fill == mono.count { fill = 0; analyze() }
+        var f = 0, at = fill; let n = mono.count
+        while f < frames {
+            let k = min(frames - f, n - at)
+            mono.withUnsafeMutableBufferPointer { m in for i in 0..<k { m[at + i] = floats[(f + i) * stride] } }
+            f += k; at += k
+            if at == n { at = 0; analyze() }
         }
+        fill = at
     }
 
     private func analyze() {
@@ -385,7 +394,7 @@ final class AudioSpectrum: ObservableObject {
         }
         level = Double(total / 8)
         let now = CACurrentMediaTime()
-        guard now - lastPublish > 1.0 / 30 else { return }
+        guard now - lastPublish > 1.0 / 20 else { return }
         lastPublish = now
         let out = smooth
         DispatchQueue.main.async { self.bands = out }

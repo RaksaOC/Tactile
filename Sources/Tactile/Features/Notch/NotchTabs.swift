@@ -6,6 +6,7 @@ import SwiftUI
 /// The pieces a tab of the open notch can be made of.
 enum NotchBlock: String, Codable, CaseIterable, Identifiable {
     case music, calendar, shelf, camera, ring, timer, stats, tools, clipboard, mixer, layouts, buttons, agents
+    case convert, sounds, booth, pet, games, hands
     var id: String { rawValue }
     var label: String {
         switch self {
@@ -22,6 +23,12 @@ enum NotchBlock: String, Codable, CaseIterable, Identifiable {
         case .layouts: return "Window Layouts"
         case .buttons: return "My Buttons"
         case .agents: return "AI Agents"
+        case .convert: return "Drop to Convert"
+        case .sounds: return "Focus Sounds"
+        case .booth: return "Photo Booth"
+        case .pet: return "Pet"
+        case .games: return "Games"
+        case .hands: return "Rock Paper Scissors"
         }
     }
     var symbol: String {
@@ -39,11 +46,17 @@ enum NotchBlock: String, Codable, CaseIterable, Identifiable {
         case .layouts: return "rectangle.split.2x2.fill"
         case .buttons: return "square.grid.2x2.fill"
         case .agents: return "sparkles"
+        case .convert: return "arrow.triangle.2.circlepath"
+        case .sounds: return "cloud.rain.fill"
+        case .booth: return "photo.stack.fill"
+        case .pet: return "pawprint.fill"
+        case .games: return "gamecontroller.fill"
+        case .hands: return "hand.raised.fingers.spread.fill"
         }
     }
     /// Blocks that keep one width; the others share what is left.
     var width: CGFloat? {
-        switch self { case .calendar: return 170; case .ring: return 176; case .timer: return 150; case .tools: return 124; default: return nil }
+        switch self { case .calendar: return 170; case .ring: return 176; case .timer: return 150; case .tools: return 124; case .pet: return 150; default: return nil }
     }
 }
 
@@ -57,10 +70,10 @@ struct NotchPageSpec: Codable, Equatable, Identifiable {
 
 /// Something small beside the closed notch.
 enum NotchGlance: String, Codable, CaseIterable, Identifiable {
-    case none, time, date, battery, processor, memory, heat, download
+    case none, time, date, battery, processor, memory, heat, download, pet
     var id: String { rawValue }
     var label: String {
-        switch self { case .none: return "Nothing"; case .time: return "Time"; case .date: return "Date"; case .battery: return "Battery"; case .processor: return "Processor"; case .memory: return "Memory"; case .heat: return "Heat"; case .download: return "Download speed" }
+        switch self { case .none: return "Nothing"; case .pet: return "Pet"; case .time: return "Time"; case .date: return "Date"; case .battery: return "Battery"; case .processor: return "Processor"; case .memory: return "Memory"; case .heat: return "Heat"; case .download: return "Download speed" }
     }
 }
 
@@ -127,25 +140,41 @@ struct NotchPageView: View {
     let page: NotchPageSpec
     let ns: Namespace.ID
     let targeted: Bool
+    /// Every block in a box of its own, made of this.
+    var boxes: NotchFinish?
     @ObservedObject private var store = ConfigStore.shared
 
     var body: some View {
         let tight = page.blocks.count > 2
         if page.blocks.isEmpty {
             Button("Choose what goes here") { MainWindow.shared.show(.notch) }.buttonStyle(.plain).font(.system(size: 12, weight: .medium)).foregroundStyle(Dawn.tangerine).frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background { if let boxes { NotchSkin(shape: RoundedRectangle(cornerRadius: corner(22), style: .continuous), finish: boxes) } }
+        } else if let boxes {
+            HStack(spacing: 8) {
+                ForEach(page.blocks) { b in
+                    placed(b, tight).padding(14).frame(maxHeight: .infinity).notchPiece(22, boxes)
+                }
+            }
         } else {
             HStack(spacing: tight ? 12 : 16) {
                 ForEach(Array(page.blocks.enumerated()), id: \.element) { i, b in
-                    if i > 0 { Rectangle().fill(Color.white.opacity(0.1)).frame(width: 1) }
-                    if let w = b.width { block(b, tight).frame(maxWidth: page.blocks.count == 1 ? .infinity : w, alignment: b == .calendar ? .leading : .center) } else { block(b, tight).frame(maxWidth: .infinity) }
+                    if i > 0 { Rectangle().fill(Color.lit.opacity(0.1)).frame(width: 1) }
+                    placed(b, tight)
                 }
             }
         }
     }
 
+    @ViewBuilder private func placed(_ b: NotchBlock, _ tight: Bool) -> some View {
+        // pictures and games are drawn for the dark: on a light finish they get a dark plate
+        let plate = store.config.notch.finish.light && [.games, .pet, .hands, .booth, .convert, .sounds, .layouts].contains(b)
+        Group { if plate { block(b, tight).padding(10).background(RoundedRectangle(cornerRadius: corner(16), style: .continuous).fill(Color(red: 0.08, green: 0.08, blue: 0.09))).environment(\.colorScheme, .dark) } else { block(b, tight) } }
+            .frame(maxWidth: page.blocks.count == 1 ? .infinity : b.width ?? .infinity, alignment: b == .calendar ? .leading : .center)
+    }
+
     @ViewBuilder private func block(_ b: NotchBlock, _ tight: Bool) -> some View {
         switch b {
-        case .music: MusicBlock(ns: ns, tight: tight)
+        case .music: MusicBlock(ns: ns, tight: tight, flies: store.config.notch.form.whole)
         case .calendar: CalendarPanel(calendar: .shared)
         case .shelf: ShelfTab(targeted: targeted)
         case .camera: MirrorTab()
@@ -157,6 +186,12 @@ struct NotchPageView: View {
         case .mixer: ScrollView(showsIndicators: false) { MixerMenu(store: store).controlSize(.small) }
         case .layouts: LayoutsBlock()
         case .agents: AgentsBlock(tight: tight)
+        case .convert: ConvertBlock()
+        case .sounds: SoundsBlock(store: store)
+        case .booth: BoothBlock()
+        case .pet: PetBlock()
+        case .games: GamesBlock()
+        case .hands: HandsBlock()
         case .buttons: ButtonsBlock(buttons: store.config.notch.buttons)
         }
     }
@@ -170,10 +205,10 @@ private struct RingBlock: View {
             Button { ring.toggle() } label: {
                 Label(ring.on ? "Light on" : "Ring light", systemImage: ring.on ? "rectangle.inset.filled" : "rectangle")
                     .font(.system(size: 12, weight: .semibold)).lineLimit(1).frame(maxWidth: .infinity).padding(.vertical, 7)
-                    .foregroundStyle(ring.on ? Dawn.mark : .white).background(Pill().fill(ring.on ? Dawn.tangerine : .white.opacity(0.12)))
+                    .foregroundStyle(ring.on ? Dawn.mark : Color.lit).background(Pill().fill(ring.on ? Dawn.tangerine : Color.lit.opacity(0.12)))
             }
             .buttonStyle(PressableButtonStyle())
-            RingSwatches(config: $store.config.ring, size: 18)
+            RingSwatches(config: $store.config.ring, size: 18, ink: .lit)
             Slider(value: $store.config.ring.level, in: 0.1...1).controlSize(.mini).tint(Dawn.tangerine).accessibilityLabel("Brightness")
         }
     }
@@ -185,16 +220,16 @@ private struct ClipBlock: View {
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: 4) {
-                if clips.items.isEmpty { Text("Nothing copied yet").font(.system(size: 12)).foregroundStyle(.white.faint(0.5)).padding(.top, 40) }
+                if clips.items.isEmpty { Text("Nothing copied yet").font(.system(size: 12)).foregroundStyle(Color.lit.faint(0.5)).padding(.top, 40) }
                 ForEach(clips.items.prefix(12)) { i in
                     Button { clips.copy(i); copied = i.id } label: {
                         HStack(spacing: 8) {
-                            Image(systemName: copied == i.id ? "checkmark" : i.kind == .image ? "photo" : i.kind == .files ? "doc" : "text.alignleft").frame(width: 14).foregroundStyle(copied == i.id ? Dawn.tangerine : .white.opacity(0.5))
+                            Image(systemName: copied == i.id ? "checkmark" : i.kind == .image ? "photo" : i.kind == .files ? "doc" : "text.alignleft").frame(width: 14).foregroundStyle(copied == i.id ? Dawn.tangerine : Color.lit.opacity(0.5))
                             Text(i.kind == .image ? "Picture" : i.kind == .files ? (i.files ?? []).map { ($0 as NSString).lastPathComponent }.joined(separator: ", ") : (i.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\n", with: " ")).lineLimit(1)
                             Spacer(minLength: 0)
                         }
                         .font(.system(size: 11.5, weight: .medium)).padding(.horizontal, 10).padding(.vertical, 6)
-                        .background(RoundedRectangle(cornerRadius: corner(9)).fill(.white.opacity(0.07))).contentShape(Rectangle())
+                        .background(RoundedRectangle(cornerRadius: corner(9)).fill(Color.lit.opacity(0.07))).contentShape(Rectangle())
                     }
                     .buttonStyle(PressableButtonStyle())
                 }
@@ -220,7 +255,7 @@ private struct ButtonsBlock: View {
             ForEach(Array(buttons.enumerated()), id: \.offset) { _, a in
                 Button { ActionRunner.run(a) } label: {
                     Label(a.displayName, systemImage: a.kind.symbol).font(.system(size: 11.5, weight: .medium)).lineLimit(1)
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).padding(.vertical, 9).background(Pill().fill(.white.opacity(0.1)))
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).padding(.vertical, 9).background(Pill().fill(Color.lit.opacity(0.1)))
                 }
                 .buttonStyle(PressableButtonStyle())
             }
@@ -241,9 +276,10 @@ struct GlanceView: View {
         Group {
             switch glance {
             case .none: Color.clear
+            case .pet: PetFace(size: 24)
             case .time: TimelineView(.everyMinute) { Text($0.date, format: .dateTime.hour().minute()) }
             case .date: TimelineView(.everyMinute) { Text($0.date, format: .dateTime.day().month(.abbreviated)) }
-            case .battery: Text("\(ports.battery.percent)%").foregroundStyle(ports.battery.external ? .green : .white)
+            case .battery: Text("\(ports.battery.percent)%").foregroundStyle(ports.battery.external ? Color.green : Color.lit)
             case .processor: Label("\(Int(stats.cpu * 100))%", systemImage: "cpu")
             case .memory: Label("\(Int(Double(stats.memUsed) / Double(max(stats.memTotal, 1)) * 100))%", systemImage: "memorychip")
             case .heat: Text(stats.thermal.soc > 0 ? "\(Int(stats.thermal.soc))°" : "")
@@ -251,7 +287,7 @@ struct GlanceView: View {
             }
         }
         .labelStyle(GlanceLabel()).font(.system(size: 11, weight: .semibold, design: .rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
-        .live({ if samples { stats.retain() }; if glance == .download { net.retain() } }, { if samples { stats.release() }; if glance == .download { net.release() } })
+        .onAppear { if samples { stats.retain() }; if glance == .download { net.retain() } }.onDisappear { if samples { stats.release() }; if glance == .download { net.release() } }
         .id(glance)
     }
 }

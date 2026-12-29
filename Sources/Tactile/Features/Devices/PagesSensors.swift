@@ -36,7 +36,6 @@ struct SpiritLevel: View {
 struct MotionPage: View {
     @ObservedObject var store: ConfigStore
     @ObservedObject private var motion = MotionHub.shared
-    @ObservedObject private var alarm = TheftAlarm.shared
     @ObservedObject private var key = SensorKey.shared
 
     var body: some View {
@@ -80,55 +79,13 @@ struct MotionPage: View {
                     }
                 }
             } header: { Text("Tilt & lid dial") } footer: {
-                Footnote("Hold the sensor key for a moment (on its own), then tilt or move the lid. Typing while holding it cancels, so shortcuts still work. Must differ from the control pad key.")
+                Footnote("Hold the sensor key, then tilt or move the lid.")
             }
             Section {
                 Toggle("Tell me when the Mac moves between desk and lap", isOn: $store.config.motion.lapToast)
-                Toggle("Lock the screen when the Mac is carried around open", isOn: $store.config.motion.carryLock)
-            } header: { Text("Where is the Mac?") } footer: {
-                Footnote("Uses vibration and step-like bounces from the accelerometer. A desk is very still; a lap moves with your breathing.")
-            }
-            Section {
-                HStack {
-                    Image(systemName: alarm.state == .triggered ? "light.beacon.max.fill" : alarm.state == .disarmed ? "lock.open.fill" : "lock.shield.fill")
-                        .font(.system(size: 22))
-                        .foregroundStyle(alarm.state == .triggered ? .red : alarm.state == .disarmed ? .secondary : .green)
-                    VStack(alignment: .leading) {
-                        Text(alarmTitle).font(.headline)
-                        if !alarm.lastReason.isEmpty { Text("Last trigger: \(alarm.lastReason)").font(.caption).foregroundStyle(.secondary) }
-                    }
-                    Spacer()
-                    if alarm.state == .disarmed {
-                        Button("Arm now") { alarm.arm() }.buttonStyle(.borderedProminent)
-                    } else {
-                        Button("Disarm…") { alarm.disarmWithAuth() }.buttonStyle(.borderedProminent).tint(.red)
-                    }
-                }
-                Toggle("Arm automatically when the screen locks", isOn: $store.config.motion.alarmAutoArmOnLock)
-                Toggle("Also trigger when the charger is unplugged", isOn: $store.config.motion.alarmOnUnplug)
-                Toggle("Take a camera photo when triggered", isOn: $store.config.motion.alarmPhoto)
-                Toggle("Allow the alarm (needed for auto-arm)", isOn: $store.config.motion.alarmEnabled)
-                if !alarm.photos.isEmpty {
-                    HStack {
-                        Text("\(alarm.photos.count) alarm photo\(alarm.photos.count == 1 ? "" : "s")")
-                        Spacer()
-                        Button("Show") { NSWorkspace.shared.open(TheftAlarm.photoFolder) }
-                    }
-                }
-            } header: { Text("Theft alarm") } footer: {
-                Footnote("Once armed, moving, tilting or picking up the Mac (or moving the lid) sounds a siren at full volume. Unlocking the Mac disarms it; in the app, disarming asks for Touch ID or your password. Closing the lid puts the Mac to sleep, which stops the alarm.")
-            }
+            } header: { Text("Where is the Mac?") }
         }
         .live({ MotionHub.shared.retainUI() }, { MotionHub.shared.releaseUI() })
-    }
-
-    private var alarmTitle: String {
-        switch alarm.state {
-        case .disarmed: return "Disarmed"
-        case .arming(let n): return "Arming in \(n) s — step away"
-        case .armed: return "Armed"
-        case .triggered: return "Triggered!"
-        }
     }
 }
 
@@ -154,23 +111,17 @@ struct LightPage: View {
                 if !AmbientLightSensor.shared.available {
                     Label("No ambient light sensor found", systemImage: "exclamationmark.triangle").foregroundStyle(Dawn.tangerine)
                 }
-            } footer: {
-                Footnote("The sensor sits next to the camera. Readings are what macOS uses for auto-brightness.")
             }
             Section {
                 Toggle("Switch Dark Mode with the room's light", isOn: $store.config.light.autoDark)
                 SliderRow(title: "Dark below", value: $store.config.light.darkLux, range: 1...100) { "\(Int($0)) lux" }
                 SliderRow(title: "Light above", value: $store.config.light.lightLux, range: 10...800) { "\(Int($0)) lux" }
                 Button(Appearance.isDark ? "Switch to Light Mode now" : "Switch to Dark Mode now") { Appearance.setDark(!Appearance.isDark) }
-            } header: { Text("Automatic Dark Mode") } footer: {
-                Footnote("Waits 30 seconds of steady light before switching. macOS asks once to let Tactile control System Events.")
-            }
+            } header: { Text("Automatic Dark Mode") }
             Section {
                 Toggle("Cover the sensor with your hand to trigger an action", isOn: $store.config.light.coverGesture)
                 ActionEditor(title: "Wave action", action: $store.config.light.coverAction)
-            } header: { Text("Wave gesture") } footer: {
-                Footnote("Hold a hand over the camera area for half a second to two seconds, then move it away.")
-            }
+            } header: { Text("Wave gesture") }
         }
         .live({ LightController.shared.retainUI() }, { LightController.shared.releaseUI() })
     }
@@ -241,7 +192,7 @@ struct ForcePage: View {
                     Button("Zero (tare)") { lab.zero() }.keyboardShortcut("t", modifiers: [])
                     Button(lab.held == nil ? "Hold reading" : "Release") { lab.hold() }
                     Spacer()
-                    Text("Keep a finger lightly touching while weighing — the trackpad only reports force when it senses skin.").font(.caption).foregroundStyle(.secondary)
+                    Text("Keep a finger on the pad.").font(.caption).foregroundStyle(.secondary)
                 case .sketch, .signature:
                     if lab.mode == .sketch {
                         ForEach([Dawn.sky, Dawn.tangerine, .yellow, .green, .white], id: \.self) { c in
@@ -253,12 +204,12 @@ struct ForcePage: View {
                     Button("Clear") { lab.clearDrawing() }
                     Button("Export PNG…") { lab.exportDrawing() }
                     Spacer()
-                    Text(lab.mode == .signature ? "Exports with a transparent background." : "Press harder for thicker lines.").font(.caption).foregroundStyle(.secondary)
+                    EmptyView()
                 case .drums:
-                    Text("Eight pads: top row (far half of the trackpad) and bottom row. Hit harder for louder.").font(.caption).foregroundStyle(.secondary)
+                    EmptyView()
                     Spacer()
                 case .piano:
-                    Text("Two octaves from middle C. Black keys live on the far half of the trackpad. Chords work.").font(.caption).foregroundStyle(.secondary)
+                    EmptyView()
                     Spacer()
                 }
                 if lab.capturing { Button("Stop (Esc)") { lab.stopCapture() } }
@@ -386,15 +337,11 @@ struct SoundPage: View {
                 ActionEditor(title: "Double clap does", action: $store.config.audio.clapAction)
                 Toggle("Whistle (hold a note for half a second)", isOn: $store.config.audio.whistleEnabled)
                 ActionEditor(title: "Whistle does", action: $store.config.audio.whistleAction)
-            } header: { Text("Sound commands") } footer: {
-                Footnote("Audio is analysed live and never recorded. The orange microphone dot shows in the menu bar while Tactile listens.")
-            }
+            } header: { Text("Sound commands") }
             Section {
                 Toggle("Notch visualizer follows the real audio", isOn: $store.config.audio.realVisualizer)
                 LabeledContent("System audio", value: spectrum.status)
-            } header: { Text("Visualizer") } footer: {
-                Footnote("macOS asks once to let Tactile capture system audio. It's only turned into equalizer bars.")
-            }
+            } header: { Text("Visualizer") }
         }
         .live({ MicMonitor.shared.retainUI(); AudioSpectrum.shared.retain(key: "soundPage") },
               { MicMonitor.shared.releaseUI(); AudioSpectrum.shared.release(key: "soundPage") })
@@ -403,6 +350,7 @@ struct SoundPage: View {
     private var noiseLabel: String {
         guard mic.running else { return mic.denied ? "Microphone blocked" : "Starting…" }
         let l = mic.level
+        if l < -98 { return MicMonitor.cutOff ? "Mic is off while the lid is closed" : "No sound from the microphone" }
         return l < -60 ? "Quiet room" : l < -40 ? "Conversation" : l < -20 ? "Loud" : "Very loud"
     }
 }
@@ -441,24 +389,10 @@ struct CameraPage: View {
                 .frame(width: 260, alignment: .leading)
             }
         } content: {
-            Section {
-                Toggle("Notice when I walk away", isOn: $store.config.camera.presence)
-                Picker("When I'm away", selection: $store.config.camera.awayAction) {
-                    ForEach(AwayAction.allCases) { Text($0.label).tag($0) }
-                }
-                SliderRow(title: "After", value: $store.config.camera.awayDelay, range: 5...120) { "\(Int($0)) s" }
-            } header: { Text("Presence") } footer: {
-                Footnote("Dimming and pausing are undone when you come back. The camera light stays on while these features run.")
-            }
             Section("Hand gestures") {
                 Toggle("Recognize hand gestures", isOn: $store.config.camera.gestures)
                 ActionEditor(title: "Open palm ✋", action: $store.config.camera.palmAction)
                 ActionEditor(title: "Peace sign ✌️", action: $store.config.camera.peaceAction)
-            }
-            Section {
-                Toggle("Posture reminders", isOn: $store.config.camera.posture)
-            } header: { Text("Posture") } footer: {
-                Footnote("Compares your face position with the calibrated pose; reminds you after 20 seconds of slouching or leaning in (at most every 10 minutes).")
             }
         }
         .live({ VisionLab.shared.retainUI(); CameraHub.shared.acquire("page") }, { VisionLab.shared.releaseUI(); CameraHub.shared.relinquish("page") })
@@ -495,31 +429,13 @@ struct CameraPage: View {
 struct HapticsPage: View {
     @ObservedObject var store: ConfigStore
     @ObservedObject private var morse = HapticMorse.shared
-    @ObservedObject private var metronome = Metronome.shared
-    @ObservedObject private var kb = KeyboardFX.shared
-    @ObservedObject private var timer = FocusTimer.shared
     @State private var text = "SOS"
     @State private var audible = false
 
     var body: some View {
         PageForm(heroHeight: 120) {
-            HStack(spacing: 28) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Rest a finger on the trackpad to feel these").font(.caption).foregroundStyle(.white.faint(0.6))
-                    HStack {
-                        Button { morse.tellTime(audible: audible) } label: { Label("Feel the time", systemImage: "clock.badge") }
-                            .buttonStyle(.borderedProminent).tint(Dawn.amber)
-                        Button { metronome.toggle() } label: { Label(metronome.running ? "Stop metronome" : "Start metronome", systemImage: "metronome") }
-                            .buttonStyle(.bordered)
-                    }
-                    if morse.playing { Text("Playing: \(morse.current)").font(.caption).foregroundStyle(Dawn.amber) }
-                }
-                HStack(spacing: 6) {
-                    ForEach(0..<metronome.beats, id: \.self) { i in
-                        Circle().fill(metronome.running && i == metronome.beat ? (i == 0 ? Dawn.tangerine : Color.white) : Color.white.opacity(0.15))
-                            .frame(width: 16, height: 16)
-                    }
-                }
+            HeroLine(title: morse.playing ? morse.current : "Rest a finger on the trackpad", line: "") {
+                HeroButton(title: "Feel the time", symbol: "clock.badge", main: true) { morse.tellTime(audible: audible) }
             }
         } content: {
             HapticSections(store: store)
@@ -530,34 +446,7 @@ struct HapticsPage: View {
                     if morse.playing { Button("Stop") { morse.stop() } }
                 }
                 Toggle("Also beep while tapping", isOn: $audible)
-            } header: { Text("Haptic Morse") } footer: {
-                Footnote("Light tap = dot, firm tap = dash. \"Feel the time\" works like a minute-repeater watch: firm taps for hours, double taps for quarter hours, light taps for minutes. Also available as an action for slaps, knocks and gestures.")
-            }
-            Section("Metronome") {
-                SliderRow(title: "Tempo", value: $store.config.effects.metronomeBPM, range: 40...220) { "\(Int($0)) bpm" }
-                Stepper("Beats per bar: \(store.config.effects.metronomeBeats)", value: $store.config.effects.metronomeBeats, in: 1...12)
-                Toggle("Audible click", isOn: $metronome.audible)
-            }
-            Section {
-                Toggle("Haptic countdown (a tap per minute in the last five, three taps at the end)", isOn: $store.config.effects.hapticTimer)
-                HStack {
-                    ForEach([5, 15, 25, 50], id: \.self) { m in Button("\(m) min") { timer.start(minutes: Double(m)) } }
-                    if timer.running { Button("Cancel") { timer.cancel() } ; Text(FocusTimer.format(timer.remaining)).monospacedDigit() }
-                }
-            } header: { Text("Focus timer") }
-            Section {
-                Toggle("Breathe slowly while a focus timer runs", isOn: $store.config.effects.keyboardBreathing)
-                Toggle("Flash on events (slaps, ports, devices, notifications from Tactile)", isOn: $store.config.effects.keyboardFlash)
-                Toggle("Pulse to the music (uses system audio capture)", isOn: $store.config.effects.keyboardMusicPulse)
-                HStack {
-                    LabeledContent("Now", value: kb.mode)
-                    Spacer()
-                    Button("Test flash") { kb.flash(duration: 0.3) }
-                }
-            } header: { Text("Keyboard backlight") } footer: {
-                Footnote("Your normal backlight level is restored when an effect ends.")
-            }
+            } header: { Text("Haptic Morse") }
         }
-        .onChange(of: store.config.effects.metronomeBPM) { _, _ in metronome.restartIfRunning() }
     }
 }

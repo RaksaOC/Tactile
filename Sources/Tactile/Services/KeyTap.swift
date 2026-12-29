@@ -8,6 +8,7 @@ final class KeyTap {
     typealias Handler = (CGEventType, CGEvent) -> Bool
 
     private var handlers: [(name: String, run: Handler)] = []
+    private var watchers: [String: (CGEventType, CGEvent) -> Void] = [:]
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
     private var retry: Timer?
@@ -18,7 +19,12 @@ final class KeyTap {
     func set(_ name: String, _ handler: Handler?) {
         handlers.removeAll { $0.name == name }
         if let handler { handlers.append((name, handler)) }
-        if handlers.isEmpty { stop() } else { start() }
+        if handlers.isEmpty, watchers.isEmpty { stop() } else { start() }
+    }
+    /// Sees every key go down and up, and keeps none.
+    func watch(_ name: String, _ f: ((CGEventType, CGEvent) -> Void)?) {
+        watchers[name] = f
+        if handlers.isEmpty, watchers.isEmpty { stop() } else { start() }
     }
 
     private func start() {
@@ -53,6 +59,7 @@ final class KeyTap {
             return false
         }
         if event.getIntegerValueField(.eventSourceUserData) == KeySender.magic { return false }
+        watchers.values.forEach { $0(type, event) }
         let key = event.getIntegerValueField(.keyboardEventKeycode)
         if type == .keyUp { return held.remove(key) != nil }        // the app never saw it go down
         let taken = handlers.contains { $0.run(type, event) }

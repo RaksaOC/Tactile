@@ -9,13 +9,14 @@ struct PortsPage: View {
     @ObservedObject private var monitor = PortMonitor.shared
     @ObservedObject private var disks = DiskMonitor.shared
     @State private var cables: [CablePort] = CableInspector.read()
+    @Environment(\.panelWidth) private var panel
     private let timer = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 PortsView(monitor: monitor)
-                    .frame(height: 620)
+                    .frame(height: 620).frame(height: 510, alignment: .top).clipped().shrunk(to: panel.map { $0 - 48 }, from: 870)
                     .background(RoundedRectangle(cornerRadius: corner(18), style: .continuous).fill(Color(white: 0.07)))
                     .clipShape(RoundedRectangle(cornerRadius: corner(18), style: .continuous))
                     .environment(\.colorScheme, .dark)
@@ -97,11 +98,11 @@ struct PowerPage: View {
     var body: some View {
         let b = ports.battery
         let verdict = PowerLab.chargerVerdict(b)
-        PageForm(heroHeight: 150) {
-            HStack(spacing: 26) {
+        PageForm(heroHeight: 150, wide: 740) {
+            HStack(spacing: 20) {
                 VStack(alignment: .leading, spacing: 8) {
                     BigValue(value: "\(b.percent)", unit: "%", caption: b.external ? (b.charging ? "Charging" : "Plugged in, not charging") : timeLeft(b))
-                    MeterBar(value: Double(b.percent) / 100, color: b.external ? .green : .white).frame(width: 200)
+                    MeterBar(value: Double(b.percent) / 100, color: b.external ? .green : .white).frame(width: 150)
                 }
                 Divider().overlay(Color.white.opacity(0.15))
                 VStack(alignment: .leading, spacing: 6) {
@@ -152,45 +153,12 @@ struct PowerPage: View {
                     }
                     .frame(height: 110)
                 }
-            } header: { Text("History") } footer: {
-                Footnote("Top: battery level (yellow dots = plugged in). Bottom: whole-system power draw in watts.")
-            }
-            Section("Thermals") {
-                LabeledContent("Thermal pressure", value: thermalLabel)
-                tempRow("cpu", "SoC (average / hottest)", power.thermal.soc, power.thermal.socMax)
-                tempRow("battery.100", "Battery", power.thermal.battery, nil)
-                tempRow("internaldrive", "SSD", power.thermal.ssd, nil)
-                tempRow("square.grid.3x3", "Board", power.thermal.board, nil)
-                ForEach(Array(power.thermal.fans.enumerated()), id: \.offset) { i, f in
-                    LabeledContent("Fan \(i + 1)") {
-                        HStack {
-                            MeterBar(value: f.max > 0 ? f.actual / f.max : 0, color: Dawn.sky).frame(width: 160)
-                            Text("\(Int(f.actual)) rpm").monospacedDigit().frame(width: 80, alignment: .trailing)
-                        }
-                    }
-                }
-                DisclosureGroup("All \(power.temps.count) temperature sensors") {
-                    ForEach(power.temps) { t in
-                        LabeledContent(t.name, value: String(format: "%.1f °C", t.celsius)).font(.caption)
-                    }
-                }
-            }
-            Section("Alerts & recording") {
-                Toggle("Warn in the notch when the Mac runs hot", isOn: $store.config.power.thermalAlerts)
+            } header: { Text("History") }
+            Section("Recording") {
                 Toggle("Record battery and power history", isOn: $store.config.power.history)
             }
         }
         .live({ PowerLab.shared.retainUI() }, { PowerLab.shared.releaseUI() })
-    }
-
-    private var thermalLabel: String {
-        switch power.thermalState {
-        case .nominal: return "Nominal"
-        case .fair: return "Fair"
-        case .serious: return "Serious — throttling"
-        case .critical: return "Critical"
-        @unknown default: return "Unknown"
-        }
     }
 
     private func timeLeft(_ b: BatteryInfo) -> String {
@@ -205,17 +173,7 @@ struct PowerPage: View {
             Text(value).monospacedDigit()
         }
         .font(.system(size: 12, weight: .medium))
-        .frame(width: 260)
-    }
-
-    private func tempRow(_ icon: String, _ label: String, _ v: Double, _ hot: Double?) -> some View {
-        LabeledContent {
-            HStack {
-                MeterBar(value: v / 105, color: v > 90 ? .red : v > 70 ? .orange : .green).frame(width: 160)
-                Text(v > 0 ? (hot.map { String(format: "%.0f / %.0f °C", v, $0) } ?? String(format: "%.0f °C", v)) : "—")
-                    .monospacedDigit().frame(width: 100, alignment: .trailing)
-            }
-        } label: { Label(label, systemImage: icon) }
+        .frame(width: 205)
     }
 }
 
@@ -254,25 +212,8 @@ struct BluetoothPage: View {
                     Button("Refresh battery levels") { bt.readBatteries() }
                     if let t = bt.lastBatteryRead { Text("Updated \(t.formatted(date: .omitted, time: .shortened))").font(.caption).foregroundStyle(.secondary) }
                 }
-            } header: { Text("Paired devices") } footer: {
-                Footnote("AirPods and other Apple accessories report their batteries (left, right, case) a few seconds after connecting.")
-            }
-            Section {
-                Toggle("Show devices connecting in the notch", isOn: $store.config.bluetooth.connectActivity)
-            }
-            Section {
-                Toggle("Lock the Mac when this device leaves", isOn: $store.config.bluetooth.proximityLock)
-                Picker("Device", selection: $store.config.bluetooth.proximityDevice) {
-                    Text("Choose…").tag("")
-                    ForEach(bt.devices) { Text($0.name).tag($0.name) }
-                }
-                SliderRow(title: "Lock below", value: $store.config.bluetooth.proximityRSSI, range: -95 ... -50) { "\(Int($0)) dBm" }
-                if let d = bt.devices.first(where: { $0.name == store.config.bluetooth.proximityDevice }) {
-                    LabeledContent("Signal now", value: d.rssi.map { "\($0) dBm" } ?? (d.connected ? "—" : "Not connected"))
-                }
-            } header: { Text("Proximity lock") } footer: {
-                Footnote("Works with devices that stay connected to the Mac (AirPods, Apple Watch via Bluetooth, headphones). Locks when the signal stays weak for 6 seconds or the device disconnects.")
-            }
+            } header: { Text("Paired devices") }
+            PodFinderSection()
         }
         .tactileForm()
         .onAppear { bt.refresh() }
@@ -342,9 +283,7 @@ struct NetworkPage: View {
                     }
                 }
                 if !net.spots.isEmpty { Button("Clear spots") { net.spots.removeAll(); net.currentSpot = nil } }
-            } header: { Text("Signal walk") } footer: {
-                Footnote("Carry the Mac around: name a spot, measure for a few seconds, move on. The list ranks where your Wi‑Fi is strongest.")
-            }
+            } header: { Text("Signal walk") }
             Section {
                 ForEach($store.config.network.places) { $rule in
                     HStack(alignment: .top) {
@@ -357,12 +296,8 @@ struct NetworkPage: View {
                 Button("Add a place\(net.ssid.map { " (\($0))" } ?? "")") {
                     store.config.network.places.append(PlaceRule(ssid: net.ssid ?? "", action: PadAction(.none)))
                 }
-            } header: { Text("Places") } footer: {
-                Footnote("Run an action when the Mac joins a network — e.g. open Slack at the office, start music at home.")
-            }
-            Section {
-                Toggle("Show network speed in the open notch", isOn: $store.config.network.speedInNotch)
-            }
+            } header: { Text("Places") }
+            NetworkExtraSections(store: store)
         }
         .live({ NetworkLab.shared.retain() }, { NetworkLab.shared.release() })
     }
@@ -405,11 +340,7 @@ struct DisksPage: View {
                     .monospacedDigit()
                 }
             }
-            Section {
-                Toggle("Disk activity light on the notch", isOn: $store.config.disks.notchLED)
-            } footer: {
-                Footnote("A tiny green (read) or orange (write) light in the corner of the notch, like the drive LED on old computers.")
-            }
+            DrivesSections(store: store)
         }
         .live({ DiskMonitor.shared.retain() }, { DiskMonitor.shared.release() })
     }

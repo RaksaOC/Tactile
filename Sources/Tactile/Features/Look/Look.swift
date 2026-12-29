@@ -99,7 +99,7 @@ struct LookPage: View {
 
     var body: some View {
         let t = store.config.look
-        PageForm {
+        PageForm(wide: 640) {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(spacing: 10) {
                     ForEach(Theme.presets, id: \.id) { p in
@@ -133,7 +133,6 @@ struct LookPage: View {
             Section("Details") {
                 Picker("Big letters", selection: look.type) { ForEach(Theme.Lettering.allCases) { Text($0.label).tag($0) } }.pickerStyle(.segmented)
                 Toggle("One colour for every tool", isOn: look.oneColour)
-                Toggle("Compact sidebar", isOn: look.compact)
                 if t != Theme() { Button("Back to Tactile's own look") { withAnimation { store.config.look = Theme() } } }
             }
         }

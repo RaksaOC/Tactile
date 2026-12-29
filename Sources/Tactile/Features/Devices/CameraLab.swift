@@ -73,6 +73,16 @@ final class CameraHub: NSObject, ObservableObject, AVCaptureVideoDataOutputSampl
         session.commitConfiguration()
     }
 
+    private var sharpFor = Set<String>()
+    /// Bigger pictures while someone needs them; the small ones are enough for everything else.
+    func sharp(_ key: String, _ on: Bool) {
+        let was = sharpFor.isEmpty
+        if on { sharpFor.insert(key) } else { sharpFor.remove(key) }
+        guard was != sharpFor.isEmpty else { return }
+        let want: AVCaptureSession.Preset = on ? .hd1280x720 : .medium
+        authorize { ok in guard ok else { return }; self.configure(); self.queue.async { if self.session.canSetSessionPreset(want) { self.session.beginConfiguration(); self.session.sessionPreset = want; self.session.commitConfiguration() } } }
+    }
+
     /// Run `handler` on camera frames at most `fps` times a second while the key is acquired.
     func addAnalyzer(_ key: String, fps: Double, _ handler: @escaping (CVPixelBuffer) -> Void) {
         lock.lock(); analyzers[key] = Analyzer(interval: 1 / fps, last: 0, handler: handler); lock.unlock()
@@ -274,7 +284,7 @@ final class VisionLab: ObservableObject {
     }
 
     /// Returns hand landmarks (for display) and "palm" / "peace" when recognized.
-    private static func classify(_ h: VNHumanHandPoseObservation) -> ([CGPoint], String?) {
+    static func classify(_ h: VNHumanHandPoseObservation) -> ([CGPoint], String?) {
         guard let pts = try? h.recognizedPoints(.all) else { return ([], nil) }
         let good = pts.filter { $0.value.confidence > 0.4 }
         let display = good.values.map { CGPoint(x: $0.location.x, y: $0.location.y) }

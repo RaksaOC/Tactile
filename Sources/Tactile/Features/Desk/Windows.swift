@@ -16,6 +16,8 @@ struct WindowsConfig: Codable, Equatable {
     var snapAssist = true
     /// Pressing a half/third shortcut again cycles ½ → ⅔ → ⅓.
     var cycleSizes = true
+    /// Pressing it again goes on to the next screen instead.
+    var flow = true
     /// Dragging a snapped window away gives it back its old size.
     var restoreOnDrag = true
     var gap: Double = 0
@@ -264,7 +266,7 @@ enum AXWindow {
     }
 }
 
-private extension CGRect {
+extension CGRect {
     var area: CGFloat { isNull ? 0 : width * height }
 }
 
@@ -276,7 +278,7 @@ final class WindowManager {
     private var hotKeys: [HotKey] = []
     private var cancellables = Set<AnyCancellable>()
     /// Frame each window had before Tactile first moved it, and the frame Tactile gave it.
-    private var memory: [(window: AXUIElement, original: CGRect, snapped: CGRect)] = []
+    private var memory: [(window: AXUIElement, original: CGRect, snapped: CGRect, asked: CGRect)] = []
     var config: WindowsConfig { ConfigStore.shared.config.windows }
 
     func start() {
@@ -299,9 +301,9 @@ final class WindowManager {
 
     // MARK: Actions
 
-    func perform(_ a: WinAction) {
+    func perform(_ a: WinAction, on own: AXUIElement? = nil) {
         if a == .layouts { SnapLayoutsBar.shared.showPicker(for: AXWindow.focused()); return }
-        guard AXIsProcessTrusted(), let w = AXWindow.focused(), let f = AXWindow.frame(w), let screen = AXWindow.screen(for: f) else { return }
+        guard AXIsProcessTrusted(), let w = own ?? AXWindow.focused(), let f = AXWindow.frame(w), let screen = AXWindow.screen(for: f) else { return }
         let vf = AXWindow.toAX(screen.visibleFrame)
         switch a {
         case .restore:
@@ -325,11 +327,33 @@ final class WindowManager {
             snap(w, to: rect(u, in: tvf, gap: 0), from: f)
         default:
             guard var unit = a.unit else { return }
-            if config.cycleSizes, let cycle = a.cycle,
-               let i = cycle.firstIndex(where: { rect($0, in: vf).isClose(to: f) }) {
-                unit = cycle[(i + 1) % cycle.count]
+            // where it is now; some apps round their size, so what was asked of them counts too
+            let asked = memory.first { CFEqual($0.window, w) && $0.snapped.isClose(to: f, tolerance: 6) }?.asked
+            if let cycle = a.cycle, let i = cycle.firstIndex(where: { rect($0, in: vf).isClose(to: f) || asked?.isClose(to: rect($0, in: vf)) == true }) {
+                let screens = NSScreen.screens
+                if config.flow, let here = screens.firstIndex(of: screen), let next = Self.onward(a, from: here, screens.map { AXWindow.toAX($0.frame) }), let u = next.half.unit {
+                    snap(w, to: rect(u, in: AXWindow.toAX(screens[next.screen].visibleFrame)), from: f)
+                    return
+                }
+                if config.cycleSizes { unit = cycle[(i + 1) % cycle.count] }
             }
             snap(w, to: rect(unit, in: vf), from: f)
+        }
+    }
+
+    /// Where a half goes when it is asked for again: the near half of the next screen. Sideways it goes around all screens, up and down only to one that is really there.
+    static func onward(_ a: WinAction, from i: Int, _ screens: [CGRect]) -> (screen: Int, half: WinAction)? {
+        guard screens.count > 1, screens.indices.contains(i) else { return nil }
+        let here = screens[i]
+        switch a {
+        case .leftHalf, .rightHalf:
+            let row = screens.indices.sorted { screens[$0].minX == screens[$1].minX ? screens[$0].minY < screens[$1].minY : screens[$0].minX < screens[$1].minX }, k = row.firstIndex(of: i)!
+            return a == .rightHalf ? (row[(k + 1) % row.count], .leftHalf) : (row[(k + row.count - 1) % row.count], .rightHalf)
+        case .topHalf, .bottomHalf:
+            let up = a == .topHalf
+            let there = screens.indices.filter { screens[$0].minX < here.maxX && screens[$0].maxX > here.minX && (up ? screens[$0].maxY <= here.minY + 1 : screens[$0].minY >= here.maxY - 1) }
+            return there.min { abs(screens[$0].midY - here.midY) < abs(screens[$1].midY - here.midY) }.map { ($0, up ? .bottomHalf : .topHalf) }
+        default: return nil
         }
     }
 
@@ -346,9 +370,9 @@ final class WindowManager {
     func snap(_ w: AXUIElement, to r: CGRect, from current: CGRect? = nil) {
         let before = current ?? AXWindow.frame(w) ?? r
         if let i = memory.firstIndex(where: { CFEqual($0.window, w) }) {
-            memory[i].snapped = r
+            memory[i].snapped = r; memory[i].asked = r
         } else {
-            memory.append((w, before, r))
+            memory.append((w, before, r, r))
             if memory.count > 60 { memory.removeFirst() }
         }
         AXWindow.setFrame(w, r)
@@ -366,7 +390,7 @@ final class WindowManager {
     func forget(_ w: AXUIElement) { memory.removeAll { CFEqual($0.window, w) } }
 }
 
-private extension CGRect {
+extension CGRect {
     func isClose(to o: CGRect, tolerance: CGFloat = 3) -> Bool {
         abs(minX - o.minX) <= tolerance && abs(minY - o.minY) <= tolerance && abs(width - o.width) <= tolerance && abs(height - o.height) <= tolerance
     }
@@ -809,7 +833,7 @@ struct WindowsPage: View {
     @ObservedObject var store: ConfigStore
 
     var body: some View {
-        PageForm(heroHeight: 130) {
+        PageForm(heroHeight: 130, wide: 720) {
             VStack(spacing: 10) {
                 HStack(spacing: 14) {
                     ForEach(SnapLayout.all) { l in
@@ -819,7 +843,6 @@ struct WindowsPage: View {
                         }
                     }
                 }
-                Text("Drag a window to the top of the screen, or press ⌃⌥Z, to snap it into a layout").font(.callout).foregroundStyle(.white.faint(0.75))
             }
             .environment(\.colorScheme, .dark)
         } content: {
@@ -829,12 +852,11 @@ struct WindowsPage: View {
                 Toggle("Offer other windows to fill the rest of the layout", isOn: $store.config.windows.snapAssist)
                 Toggle("Dragging a snapped window away restores its size", isOn: $store.config.windows.restoreOnDrag)
                 SliderRow(title: "Gap between windows", value: $store.config.windows.gap, range: 0...30) { $0 < 1 ? "None" : "\(Int($0)) pt" }
-            } header: { Text("Snapping") } footer: {
-                Footnote("Left or right edge: half the screen. Corners: a quarter. Top edge: full screen, with the layouts bar just below the menu bar. Bottom edge: bottom half.")
-            }
+            } header: { Text("Snapping") }
             Section {
                 Toggle("Keyboard shortcuts", isOn: $store.config.windows.shortcuts)
-                Toggle("Pressing a half again cycles ½ → ⅔ → ⅓", isOn: $store.config.windows.cycleSizes)
+                Toggle("Pressing a half again moves on to the next screen", isOn: $store.config.windows.flow)
+                Toggle("Pressing a half again cycles ½ → ⅔ → ⅓", isOn: $store.config.windows.cycleSizes).disabled(store.config.windows.flow && NSScreen.screens.count > 1)
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], alignment: .leading, spacing: 6) {
                     ForEach(WinAction.allCases) { a in
                         HStack {
@@ -846,15 +868,12 @@ struct WindowsPage: View {
                     }
                 }
                 .font(.system(size: 12))
-            } header: { Text("Shortcuts") } footer: {
-                Footnote("Works on the focused window of any app. Restore puts a window back to the size and place it had before Tactile moved it.")
-            }
+            } header: { Text("Shortcuts") }
+            DockAndGreenSections(store: store)
             Section {
                 Button("Open Desktop & Dock settings…") {
                     NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Desktop-Settings.extension")!)
                 }
-            } footer: {
-                Footnote("Needs Accessibility permission (already used by the control pad).")
             }
         }
     }

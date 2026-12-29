@@ -552,7 +552,7 @@ struct AgentWings: View {
         let l = watch.busy, waiting = l.filter { $0.state == .waiting }.count
         Wings(notch: notch, wing: wing) { if let art { art } else { marks(l) } } right: {
             if art != nil { marks(l) }
-            else if waiting > 0 { Label("\(waiting)", systemImage: "hand.raised.fill").labelStyle(.titleAndIcon).foregroundStyle(Dawn.amber).font(.system(size: 11.5, weight: .bold, design: .rounded)) }
+            else if waiting > 0 { Label("\(waiting)", systemImage: "hand.raised.fill").labelStyle(.titleAndIcon).foregroundStyle(Color.notchAmber).font(.system(size: 11.5, weight: .bold, design: .rounded)) }
             else if l.count > 1 { Text("\(l.count) busy").font(.system(size: 11.5, weight: .semibold, design: .rounded)) }
             else if let s = l.first?.since { AgentClock(since: s).font(.system(size: 11.5, weight: .semibold, design: .rounded)) }
         }
@@ -578,10 +578,10 @@ struct AgentNotice: View {
             AgentMark(run: run, size: 26)
             VStack(alignment: .leading, spacing: 1) {
                 Text(state == .waiting ? "\(run.kind.name) needs you" : "\(run.kind.name) is done").font(.system(size: 13, weight: .bold, design: .rounded))
-                Text(run.project).font(.system(size: 11, weight: .medium)).foregroundStyle(.white.faint(0.6)).lineLimit(1)
+                Text(run.project).font(.system(size: 11, weight: .medium)).foregroundStyle(.lit.faint(0.6)).lineLimit(1)
             }
             Spacer(minLength: 0)
-            if state == .waiting { Image(systemName: "hand.raised.fill").foregroundStyle(Dawn.amber) }
+            if state == .waiting { Image(systemName: "hand.raised.fill").foregroundStyle(Color.notchAmber) }
             else { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green); if let s = run.since { Text(AgentRun.clock(Date().timeIntervalSince(s))).font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit() } }
         }
         .padding(.horizontal, 18)
@@ -606,8 +606,8 @@ struct AgentsBlock: View {
             }
         } else {
             VStack(spacing: 8) {
-                Image(systemName: "moon.zzz.fill").font(.system(size: 24)).foregroundStyle(.white.faint(0.4))
-                Text(store.config.agents.enabled ? "No agents running" : "Agents are off").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(.white.faint(0.6))
+                Image(systemName: "moon.zzz.fill").font(.system(size: 24)).foregroundStyle(.lit.faint(0.4))
+                Text(store.config.agents.enabled ? "No agents running" : "Agents are off").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(.lit.faint(0.6))
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -622,13 +622,13 @@ struct AgentsBlock: View {
                             AgentMark(run: r, size: 24, dot: l.count > 1)
                             VStack(alignment: .leading, spacing: 0) {
                                 Text(r.project).font(.system(size: 12, weight: .semibold)).lineLimit(1)
-                                Text(r.state == .working && store.config.agents.details ? r.step?.verb ?? r.state.label : r.state.label).font(.system(size: 10.5)).foregroundStyle(r.state == .waiting ? Dawn.amber : .white.opacity(0.5)).lineLimit(1)
+                                Text(r.state == .working && store.config.agents.details ? r.step?.verb ?? r.state.label : r.state.label).font(.system(size: 10.5)).foregroundStyle(r.state == .waiting ? Color.notchAmber : Color.lit.opacity(0.5)).lineLimit(1)
                             }
                             Spacer(minLength: 0)
-                            if r.active, let s = r.since { AgentClock(since: s).font(.system(size: 10, weight: .medium, design: .rounded)).foregroundStyle(.white.faint(0.5)) }
+                            if r.active, let s = r.since { AgentClock(since: s).font(.system(size: 10, weight: .medium, design: .rounded)).foregroundStyle(.lit.faint(0.5)) }
                         }
                         .padding(.horizontal, 7).padding(.vertical, 6)
-                        .background(RoundedRectangle(cornerRadius: corner(11), style: .continuous).fill(.white.opacity(r.id == run.id && !tight ? 0.14 : 0.04))).contentShape(Rectangle())
+                        .background(RoundedRectangle(cornerRadius: corner(11), style: .continuous).fill(.lit.opacity(r.id == run.id && !tight ? 0.14 : 0.04))).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
@@ -643,7 +643,7 @@ struct AgentsBlock: View {
                 if watch.runs.count == 1 { AgentMark(run: r, size: 28) }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(full ? r.title ?? r.project : r.project).font(.system(size: 14, weight: .bold)).lineLimit(1)
-                    Text([r.kind.name, r.project, r.branch, r.model].compactMap { $0 }.joined(separator: "  ·  ")).font(.system(size: 10.5, weight: .medium)).foregroundStyle(.white.faint(0.55)).lineLimit(1)
+                    Text([r.kind.name, r.project, r.branch, r.model].compactMap { $0 }.joined(separator: "  ·  ")).font(.system(size: 10.5, weight: .medium)).foregroundStyle(.lit.faint(0.55)).lineLimit(1)
                 }
                 Spacer(minLength: 4)
                 HStack(spacing: 5) {
@@ -656,12 +656,12 @@ struct AgentsBlock: View {
                 HStack(spacing: 7) {
                     Image(systemName: s.symbol).font(.system(size: 10.5, weight: .bold)).foregroundStyle(r.state == .waiting ? Dawn.amber : Dawn.tangerine).frame(width: 14)
                     Text(s.verb).font(.system(size: 11.5, weight: .semibold)).fixedSize()
-                    Text(s.target).font(.system(size: 11, design: .monospaced)).foregroundStyle(.white.faint(0.7)).lineLimit(1).truncationMode(.middle)
+                    Text(s.target).font(.system(size: 11, design: .monospaced)).foregroundStyle(.lit.faint(0.7)).lineLimit(1).truncationMode(.middle)
                     Spacer(minLength: 0)
                 }
-                .padding(.horizontal, 9).padding(.vertical, 6).background(RoundedRectangle(cornerRadius: corner(9), style: .continuous).fill(.white.opacity(0.08)))
+                .padding(.horizontal, 9).padding(.vertical, 6).background(RoundedRectangle(cornerRadius: corner(9), style: .continuous).fill(.lit.opacity(0.08)))
             }
-            if full, !r.said.isEmpty { Text(r.said).font(.system(size: 11.5)).foregroundStyle(.white.faint(0.75)).lineLimit(r.step == nil ? 4 : 2).frame(maxWidth: .infinity, alignment: .leading) }
+            if full, !r.said.isEmpty { Text(r.said).font(.system(size: 11.5)).foregroundStyle(.lit.faint(0.75)).lineLimit(r.step == nil ? 4 : 2).frame(maxWidth: .infinity, alignment: .leading) }
             Spacer(minLength: 0)
             HStack(spacing: 12) {
                 if r.context > 0 { fact("brain", r.context < 1000 ? "\(r.context)" : "\(r.context / 1000)K", "Tokens it has in mind") }
@@ -669,12 +669,12 @@ struct AgentsBlock: View {
                 if r.steps > 0 { fact("hammer.fill", "\(r.steps)", "Steps so far") }
                 if r.helpers > 0 { fact("person.2.fill", "\(r.helpers)", "Helpers at work") }
                 Spacer(minLength: 0)
-                if r.host != nil { Button { AgentWatch.show(r) } label: { Label("Go to it", systemImage: "arrow.up.forward").font(.system(size: 11, weight: .semibold)).padding(.horizontal, 11).padding(.vertical, 5).background(Pill().fill(.white.opacity(0.14))) }.buttonStyle(PressableButtonStyle()) }
+                if r.host != nil { Button { AgentWatch.show(r) } label: { Label("Go to it", systemImage: "arrow.up.forward").font(.system(size: 11, weight: .semibold)).padding(.horizontal, 11).padding(.vertical, 5).background(Pill().fill(.lit.opacity(0.14))) }.buttonStyle(PressableButtonStyle()) }
             }
         }
     }
     private func fact(_ symbol: String, _ text: String, _ help: String) -> some View {
-        HStack(spacing: 4) { Image(systemName: symbol).font(.system(size: 9.5)).foregroundStyle(.white.faint(0.45)); Text(text).monospacedDigit() }.font(.system(size: 11, weight: .semibold, design: .rounded)).help(help).accessibilityLabel("\(help): \(text)")
+        HStack(spacing: 4) { Image(systemName: symbol).font(.system(size: 9.5)).foregroundStyle(.lit.faint(0.45)); Text(text).monospacedDigit() }.font(.system(size: 11, weight: .semibold, design: .rounded)).help(help).accessibilityLabel("\(help): \(text)")
     }
 }
 
@@ -689,6 +689,6 @@ struct AgentSettings: View {
                 Toggle("With a tap on the trackpad", isOn: $store.config.agents.haptic).disabled(!store.config.agents.notices)
                 Toggle("Show what they are doing", isOn: $store.config.agents.details)
             }
-        } header: { Text("AI agents") } footer: { Footnote("Full details for Claude Code and Codex. Gemini, Copilot, Cursor, OpenCode, Aider and others show their project and whether they are busy. Nothing leaves this Mac.") }
+        } header: { Text("AI agents") }
     }
 }
