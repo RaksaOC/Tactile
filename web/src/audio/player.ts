@@ -61,6 +61,52 @@ const PENTA = [0, 2, 4, 7, 9], S: Partial<Record<string, (v?: number) => void>> 
 }, GAP: Partial<Record<string, number>> = { word: 160, whoosh: 500, sink: 500, tick: 24, cog: 34, pop: 60, snap: 90, hover: 80, lid: 600, on: 900 };
 export function sound(k: string, v?: number) { if (TOUCH && (k === 'whoosh' || k === 'sink')) return; if (ac && !muted && ac.state !== 'running' && !document.hidden) { const at = performance.now(); ac.resume()?.then?.(() => performance.now() - at < 250 && ok() && sound(k, v), () => {}); return; } // still waking: play it as soon as it is awake
   if (!ok()) return; const n = performance.now(); if (n - (last[k] || -1e4) < (GAP[k] || 0)) return; last[k] = n; if (k === 'note') { const m = 69 + PENTA[v! % 5] + 12 * ((v! / 5) | 0) - 12; tone(hz(m), hz(m), 0.42, 0.07, 'triangle'); hiss(3800, 2600, 0.02, 0.3, 1.4); } else S[k]!(v); }
+/* ---------- for the demo of the app ---------- */
+/** One key of a sound pack. */
+export function typed(pack: string, v: number, up = false, wide = false) {
+  if (!ok()) return; const r = (0.92 + R() * 0.16) * (wide ? 0.72 : 1), g = v * 1.5; if (up) { hiss(4300 * r, 3000, 0.02, 0.3 * g, 1.4); return; }
+  switch (pack) {
+    case 'clicky': hiss(6800 * r, 5200, 0.012, 1.1 * g, 2); hiss(3000 * r, 1800, 0.03, 0.7 * g, 1.3); tone(420 * r, 240, 0.02, 0.05 * g, 'triangle'); break;
+    case 'thocky': hiss(620 * r, 300, 0.06, 1.3 * g, 1.2); tone(128 * r, 66, 0.09, 0.34 * g); break;
+    case 'typewriter': hiss(5200 * r, 2400, 0.02, 1.4 * g, 1); tone(1900 * r, 900, 0.03, 0.05 * g, 'square'); hiss(1100 * r, 500, 0.06, 0.8 * g, 1, 'bandpass', 0.02); if (wide) tone(2093, 2093, 0.7, 0.06 * g, 'sine', 0.05); break;
+    case 'raindrops': tone(900 * r + R() * 500, 1900 * r, 0.05, 0.08 * g); tone(1500 * r, 700, 0.09, 0.03 * g, 'sine', 0.03); break;
+    case 'bubbles': tone(260 * r + R() * 160, 980 * r, 0.09, 0.12 * g); break;
+    case 'wood': hiss(1500 * r, 900, 0.018, 0.9 * g, 3); tone(620 * r, 540, 0.07, 0.16 * g, 'triangle'); break;
+    case 'arcade': tone(hz(69 + PENTA[(R() * 5) | 0]), hz(81 + PENTA[(R() * 5) | 0]), 0.06, 0.05 * g, 'square'); break;
+    default: hiss(3400 * r, 1800, 0.035, 0.9 * g, 1.1); hiss(900 * r, 500, 0.05, 0.6 * g, 1.4); tone(170 * r, 82, 0.06, 0.16 * g);
+  }
+}
+/** What the Mac says when it is hit: v is how loud. */
+export function ouch(k: string, v: number) {
+  if (!ok() || k === 'none') return; if (k === 'cartoon') { const o = ac!.createOscillator(), g = ac!.createGain(), l = ac!.createOscillator(), d = ac!.createGain(), n = ac!.currentTime; o.type = 'triangle'; o.frequency.setValueAtTime(190, n); o.frequency.exponentialRampToValueAtTime(90, n + 0.8); l.frequency.setValueAtTime(26, n); l.frequency.exponentialRampToValueAtTime(8, n + 0.8); d.gain.setValueAtTime(110, n); d.gain.exponentialRampToValueAtTime(4, n + 0.8); l.connect(d).connect(o.frequency); env(g, n, 0.004, 0.34 * v, 0.8); o.connect(g).connect(fx); o.start(n); l.start(n); o.stop(n + 0.9); l.stop(n + 0.9); hiss(1200, 500, 0.03, 0.8 * v); return; }
+  if (k === 'voice') return speak('none', 0, v, [[1.3, 'a'], [0.95, 'u']]); if (k === 'system') { tone(hz(62), hz(61), 0.9, 0.22 * v); tone(hz(74), hz(73.8), 0.7, 0.08 * v); return; } hiss(2600, 300, 0.2, 2.2 * v, 0.5, 'lowpass'); tone(190, 38, 0.34, 0.8 * v);
+}
+const FORM: Record<string, [number, number]> = { a: [760, 1250], e: [480, 1900], i: [300, 2300], o: [480, 860], u: [320, 800] };
+/** A few syllables without words, through one of the voice effects. */
+export function speak(fxn: string, k: number, v = 0.8, say: [number, string][] = [[1, 'e'], [1.12, 'o'], [0.94, 'a'], [1.05, 'i'], [0.86, 'o']]) {
+  if (!ok()) return; const p = { deep: 1 - 0.42 * k, high: 1 + 0.9 * k, monster: 0.62 - 0.22 * k, alien: 1.25, robot: 0.9 }[fxn] ?? 1, n0 = ac!.currentTime + 0.02, bus = ac!.createGain(); bus.gain.value = v; let end: AudioNode = bus;
+  if (fxn === 'radio') { const b = ac!.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = 1700; b.Q.value = 1 + 3 * k; bus.connect(b); end = b; } if (fxn === 'cave') { const d = ac!.createDelay(1), f = ac!.createGain(); d.delayTime.value = 0.19; f.gain.value = 0.3 + 0.4 * k; bus.connect(d); d.connect(f).connect(d); d.connect(fx); }
+  if (fxn === 'robot' || fxn === 'alien') { const m = ac!.createGain(), o = ac!.createOscillator(); m.gain.value = 0.3; o.type = fxn === 'robot' ? 'square' : 'sine'; o.frequency.value = fxn === 'robot' ? 34 + 50 * k : 5 + 11 * k; o.connect(m.gain); o.start(n0); o.stop(n0 + 2); bus.connect(m); end = m; } end.connect(fx);
+  say.forEach(([f, w], i) => { const n = n0 + i * 0.17, o = ac!.createOscillator(), g = ac!.createGain(), hz0 = 132 * p * (fxn === 'robot' ? 1 : f); o.type = 'sawtooth'; o.frequency.setValueAtTime(hz0, n); o.frequency.linearRampToValueAtTime(hz0 * (fxn === 'robot' ? 1 : 0.92), n + 0.16); env(g, n, 0.03, 0.55, 0.15); for (const q of FORM[w]) { const b = ac!.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = q * Math.sqrt(p); b.Q.value = 7; o.connect(b).connect(g); } g.connect(bus); o.start(n); o.stop(n + 0.22); });
+}
+/** Small ones the page does not need. */
+export function chirp(k: 'creak' | 'metro' | 'alarm' | 'clap' | 'whistle', v = 1) {
+  if (!ok()) return; if (k === 'creak') { const f = 160 + R() * 120; tone(f * 2.1, f * 2.6, 0.06, 0.05 * v, 'sawtooth'); hiss(1500 + R() * 900, 1200, 0.05, 0.5 * v, 9); } else if (k === 'metro') { tone(v > 1 ? 1600 : 1080, v > 1 ? 1500 : 1000, 0.04, 0.16, 'triangle'); hiss(4200, 3000, 0.01, 0.4); } else if (k === 'alarm') for (let i = 0; i < 9; i++) tone(i % 2 ? 640 : 980, i % 2 ? 620 : 960, 0.19, 0.11, 'square', i * 0.21); else if (k === 'clap') { hiss(1900, 900, 0.06, 2, 0.8); hiss(1500, 800, 0.05, 1.6, 0.8, 'bandpass', 0.012); } else tone(1500, 1980, 0.5, 0.08, 'sine', 0, 0.06);
+}
+let bands: BiquadFilterNode[] = [], vol: GainNode, bandsOf: AudioContext | null = null;
+/** The tune through ten bands, each in dB, at a volume of its own. */
+export function eq(gains: number[] | null, volume = 1) {
+  if (!ac) return; if (bandsOf !== ac) { if (!gains && volume === 1) return; bandsOf = ac; vol = ac.createGain(); let q: AudioNode = music; music.disconnect(out); bands = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000].map((f, i) => { const b = ac!.createBiquadFilter(); b.type = i === 0 ? 'lowshelf' : i === 9 ? 'highshelf' : 'peaking'; b.frequency.value = f; b.Q.value = 1; q.connect(b); return (q = b) as BiquadFilterNode; }); q.connect(vol).connect(out); }
+  const t = ac.currentTime; bands.forEach((b, i) => b.gain.setTargetAtTime((gains?.[i] ?? 0) * 1.6, t, 0.05)); vol.gain.setTargetAtTime(volume, t, 0.05);
+}
+let amb: Record<string, GainNode> = {}, ambOf: AudioContext | null = null, crack = 0;
+/** Rain, fire, waves, a café, wind and birds, all out of the same noise. Null stops them. */
+export function ambient(l: Record<string, number> | null) {
+  if (!ac || (!l && ambOf !== ac)) return; if (ambOf !== ac) { ambOf = ac; amb = {}; for (const [k, f, q, type, wob, rate] of [['rain', 5200, 0.3, 'highpass', 0.08, 0.3], ['fire', 240, 0.6, 'lowpass', 0.4, 1.7], ['waves', 700, 0.4, 'lowpass', 0.8, 0.12], ['cafe', 520, 1.2, 'bandpass', 0.45, 0.9], ['wind', 420, 2.4, 'bandpass', 0.7, 0.17], ['forest', 3200, 0.8, 'bandpass', 0.4, 0.2]] as [string, number, number, BiquadFilterType, number, number][]) { const s = ac.createBufferSource(), b = ac.createBiquadFilter(), g = ac.createGain(), w = ac.createGain(), o = ac.createOscillator(), d = ac.createGain(); s.buffer = noise; s.loop = true; b.type = type; b.frequency.value = f; b.Q.value = q; g.gain.value = 0; w.gain.value = 1 - wob / 2; d.gain.value = wob / 2; o.frequency.value = rate; o.connect(d).connect(w.gain); o.start(); s.connect(b).connect(w).connect(g).connect(out); s.start(0, R() * 2); amb[k] = g; } }
+  const G: Record<string, number> = { rain: 1.5, fire: 0.5, waves: 0.55, cafe: 0.5, wind: 0.8, forest: 0.12 }; for (const k in amb) amb[k].gain.setTargetAtTime((l?.[k] ?? 0) * G[k], ac.currentTime, 0.25);
+  clearInterval(crack); if (l && ok()) crack = setInterval(() => { if (!ok()) return; if (R() < 0.5 * (l.fire ?? 0)) hiss(2400 + R() * 2600, 1200, 0.012, 0.9 * l.fire, 3); if (R() < 0.05 * (l.forest ?? 0)) { const f = 2400 + R() * 1500; for (let i = 0; i < 3; i++) tone(f, f * 1.25, 0.07, 0.03 * l.forest, 'sine', i * 0.11); } if (R() < 0.03 * (l.cafe ?? 0)) tone(2100 + R() * 900, 2100, 0.25, 0.02 * l.cafe, 'triangle'); }, 90);
+}
+
 // Waking up. A browser lets sound start only inside a click, tap or key, and which of their events count differs from one to the next,
 // so every one of them tries. It may also stop the sound by itself (another tab, a call, headphones going), so the next one starts it again.
 let heard = false, seenT = -1, seenAt = 0, onState = () => {};

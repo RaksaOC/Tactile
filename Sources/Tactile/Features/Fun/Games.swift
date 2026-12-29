@@ -164,7 +164,7 @@ struct GameField: View {
         for i in 0..<5 { let x = (Double(i) * 28 - (g.score * 0.35).truncatingRemainder(dividingBy: 28)) * k; c.fill(Path(ellipseIn: CGRect(x: x, y: 24 + Double(i % 3) * 18, width: 12 * k, height: 12)), with: .color(.white.opacity(0.06))) }
         c.fill(Path(CGRect(x: 0, y: floor, width: s.width, height: 3)), with: .color(.white.opacity(0.4)))
         for b in g.blocks { let r = CGRect(x: b.x * k, y: floor - b.h * k, width: b.w * k, height: b.h * k); c.fill(Path(roundedRect: r, cornerRadius: 5), with: .color(Dawn.sky)); c.fill(Path(roundedRect: CGRect(x: r.minX + 3, y: r.minY + 2, width: r.width - 6, height: r.height * 0.55), cornerRadius: 4), with: .color(.white.opacity(0.35))) }
-        var p = c; let u = 12 * k * 0.8; p.translateBy(x: 13.5 * k - u * 0.6, y: floor - g.y * k - u); PetFace.draw(&p, CGSize(width: u * 1.2, height: u), g.over ? .hungry : .dancing, g.over ? 0 : g.time)
+        var p = c; let u = 12 * k * 0.8; p.translateBy(x: 13.5 * k - u * 0.6, y: floor - g.y * k - u); PetArt.draw(&p, CGSize(width: u * 1.2, height: u), g.over ? .hungry : .dancing, g.over ? 0 : g.time)
         text(c, "\(Int(g.score))", 24, CGPoint(x: s.width - 44, y: 26)); if g.over { text(c, "Ouch!  Space to try again", 21, CGPoint(x: s.width / 2, y: s.height * 0.4)) }
     }
     private func tennis(_ c: inout GraphicsContext, _ s: CGSize, _ g: TennisGame) {

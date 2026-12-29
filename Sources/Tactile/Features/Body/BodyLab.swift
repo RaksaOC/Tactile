@@ -80,6 +80,8 @@ final class BodyLab: ObservableObject {
     @Published private(set) var sure = 0.0
     @Published private(set) var wave: [Double] = []
     @Published private(set) var beat = 0
+    /// The last few readings, for the widget.
+    @Published private(set) var beats: [WidgetSnapshot.Beat] = []
     private let lock = NSLock()
     private var axes: [[Double]] = [[], [], []], g: Vec3?, drop = DropBrain(), power = 0.0, bus = BumpyBrain(), timer: Timer?, slow: Timer?, nextBeat = 0.0, found: [Double] = []
     private var bag = Set<AnyCancellable>(), modeWas: CGDisplayMode?
@@ -87,6 +89,7 @@ final class BodyLab: ObservableObject {
 
     func start() {
         if !ConfigStore.pretend, let d = try? Data(contentsOf: file), let l = try? JSONDecoder().decode([Knockdown].self, from: d) { log = l }
+        if !ConfigStore.pretend, let d = UserDefaults.standard.data(forKey: "pulse.last"), let l = try? JSONDecoder().decode([WidgetSnapshot.Beat].self, from: d) { beats = l }
         ConfigStore.shared.$config.map(\.body).removeDuplicates().receive(on: RunLoop.main).sink { [weak self] c in self?.apply(c) }.store(in: &bag)
     }
     private func apply(_ c: BodyConfig) {
@@ -145,6 +148,7 @@ final class BodyLab: ObservableObject {
 
     func read(_ on: Bool) {
         guard on != reading else { return }
+        if !on, let v = bpm, !ConfigStore.pretend { beats = (beats + [.init(at: Date(), bpm: Int(v.rounded()))]).suffix(12); if let d = try? JSONEncoder().encode(beats) { UserDefaults.standard.set(d, forKey: "pulse.last") } }
         reading = on; timer?.invalidate(); timer = nil
         guard on, !ConfigStore.pretend else { SPUStream.accelerometer.unsubscribe("pulse"); return }
         lock.lock(); axes = [[], [], []]; lock.unlock(); bpm = nil; sure = 0; found = []

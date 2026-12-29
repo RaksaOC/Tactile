@@ -37,7 +37,12 @@ final class WidgetFeed: ObservableObject {
             AwakeController.shared.$session.map { _ in }.eraseToAnyPublisher(),
             SlapController.shared.$todayCount.removeDuplicates().map { _ in }.eraseToAnyPublisher(),
             StorageLab.shared.$scan.map { _ in }.eraseToAnyPublisher(),
+            PetModel.shared.$mood.removeDuplicates().map { _ in }.eraseToAnyPublisher(),
+            Tally.shared.$book.map(\.won.count).removeDuplicates().map { _ in }.eraseToAnyPublisher(),
+            Sky.shared.$outside.removeDuplicates().map { _ in }.eraseToAnyPublisher(),
+            BodyLab.shared.$beats.map { _ in }.eraseToAnyPublisher(),
         ]
+        ConfigStore.shared.$config.map(\.fun.pet).removeDuplicates().sink { [weak self] _ in self?.shown[.pet] = nil }.store(in: &cancellables)
         Publishers.MergeMany(changes).sink { [weak self] in self?.nudge() }.store(in: &cancellables)
         timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in self?.tick() }
         timer?.tolerance = 10
@@ -109,6 +114,10 @@ final class WidgetFeed: ObservableObject {
         case .pad: return "\(s.pad) \(s.padOn) \(s.padKey)"
         case .switches: return "\(s.switches)"
         case .layouts: return ""
+        case .pet: return "\(s.pet?.on ?? false) \(s.pet?.name ?? "") \(s.pet?.mood.rawValue ?? "") \(Int((s.pet?.food ?? 0) * 10)) \(Int((s.pet?.joy ?? 0) * 10))"
+        case .achievements: return "\(s.goals?.won ?? 0) \(s.goals?.next.map { "\($0.title)\(Int($0.done * 20))" } ?? [])"
+        case .weather: return "\(s.sky?.on ?? false) \(s.sky?.kind ?? "") \(s.sky?.outside ?? "")"
+        case .heartbeat: return "\(s.beats?.last?.at.timeIntervalSince1970 ?? 0)"
         }
     }
 
@@ -137,6 +146,12 @@ final class WidgetFeed: ObservableObject {
         s.slaps = SlapController.shared.todayCount; s.hardest = SlapController.shared.hardest; s.lux = LightController.shared.lux
         s.padOn = c.enabled; s.padKey = c.trigger.label; s.padColumns = c.columns; s.pad = c.buttons.map { .init(name: $0.displayName, symbol: $0.kind.symbol) }
         s.switches = Self.switches.map { .init(id: $0.id, name: $0.name, symbol: $0.symbol, on: c[keyPath: $0.path]) }
+        let pet = PetModel.shared, f = c.fun, book = Tally.shared.book
+        s.pet = .init(on: f.pet, name: f.petName, mood: pet.mood, food: pet.life.food, joy: pet.life.joy)
+        s.goals = .init(won: book.won.count, all: Award.all.count, last: Award.all.filter { book.won[$0.id] != nil }.sorted { book.won[$0.id]! > book.won[$1.id]! }.prefix(5).map(\.symbol),
+                        next: Award.all.filter { book.won[$0.id] == nil }.map { .init(title: $0.title, need: $0.need, symbol: $0.symbol, done: min(book.total($0.what) / $0.goal, 1)) }.sorted { $0.done > $1.done }.prefix(3).map { $0 })
+        s.sky = .init(on: f.weather, kind: f.skyReal ? Sky.shared.now.kind.rawValue : f.sky.rawValue, amount: f.skyAmount, outside: f.skyReal ? Sky.shared.outside : nil)
+        s.beats = BodyLab.shared.beats
         if timer.running { s.timerEnd = Date().addingTimeInterval(timer.remaining); s.timerTotal = timer.total }
         return s
     }
@@ -170,6 +185,12 @@ final class WidgetFeed: ObservableObject {
         case "snap": if let n, parts.count > 2, let z = Int(parts[2]), SnapLayout.all.indices.contains(n), SnapLayout.all[n].zones.indices.contains(z) { back { WidgetMenuView.place(SnapLayout.all[n], z) } }
         case "timer": if let n { n > 0 && n <= 180 ? FocusTimer.shared.start(minutes: Double(n)) : FocusTimer.shared.cancel() }
         case "awake": if let n { n < 0 ? AwakeController.shared.stopSession() : AwakeController.shared.startSession(minutes: n == 0 ? nil : n) }
+        case "pet":
+            switch parts[1] { case "on": ConfigStore.shared.config.fun.pet = true; case "feed": PetModel.shared.feed(); case "pat": PetModel.shared.stroke(); default: return }
+            shown[.pet] = nil; nudge(); DispatchQueue.main.asyncAfter(deadline: .now() + 4) { self.shown[.pet] = nil; self.nudge() }
+        case "sky":
+            if parts[1] == "off" { ConfigStore.shared.config.fun.weather = false } else if let k = SkyKind(rawValue: parts[1]) { ConfigStore.shared.config.fun.sky = k; ConfigStore.shared.config.fun.skyReal = false; ConfigStore.shared.config.fun.weather = true }
+        case "pulse": MainWindow.shared.show(.body); DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { BodyLab.shared.read(true) }
         default: break
         }
     }
@@ -190,7 +211,7 @@ struct MacWidgetsPage: View {
     private static var demo: Bool { CommandLine.arguments.contains("--screenshots") }
     private let rows: [(String, [WidgetFaceKind])] = [
         ("Storage", [.storage, .storageRing, .storageBig, .cleanup]), ("Your Mac", [.everything, .system, .processor, .memory, .heat, .battery, .wifi, .devices, .ports]),
-        ("At hand", [.clipboard, .switches, .pad, .layouts, .playing, .timer]), ("Sensors", [.awake, .lid, .slaps, .light]),
+        ("At hand", [.clipboard, .switches, .pad, .layouts, .playing, .timer]), ("Sensors", [.awake, .lid, .slaps, .light]), ("For fun", [.pet, .achievements, .weather, .heartbeat]),
     ]
 
     var body: some View {

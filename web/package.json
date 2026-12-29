@@ -6,7 +6,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "npm run typecheck && esbuild src/main.ts --bundle --minify --format=esm --target=es2022 --outfile=../site/app.js && esbuild src/style.css --bundle --minify --outfile=../site/style.css --external:/assets/*",
-    "dev": "esbuild src/main.ts --bundle --sourcemap=inline --format=esm --target=es2022 --outfile=../site/app.js && cp src/style.css ../site/style.css"
+    "dev": "esbuild src/main.ts --bundle --sourcemap=inline --format=esm --target=es2022 --outfile=../site/app.js && esbuild src/style.css --bundle --outfile=../site/style.css --external:/assets/*"
   },
   "dependencies": {
     "lenis": "^1.2.1",

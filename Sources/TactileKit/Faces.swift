@@ -14,8 +14,8 @@ struct Skin {
     static func tint(_ k: WidgetFaceKind) -> Color {
         switch k {
         case .storage, .storageRing, .storageBig, .cleanup, .clipboard, .playing, .pad, .processor: return Dawn.tangerine
-        case .battery, .awake, .light, .timer, .everything, .system: return Dawn.amber
-        case .slaps, .heat: return Dawn.red
+        case .battery, .awake, .light, .timer, .everything, .system, .achievements: return Dawn.amber
+        case .slaps, .heat, .heartbeat: return Dawn.red
         default: return Dawn.sky
         }
     }
@@ -102,6 +102,10 @@ public struct WidgetFace: View {
         case .layouts: layouts
         case .switches: switches
         case .everything: everything
+        case .pet: pet
+        case .achievements: achievements
+        case .weather: weather
+        case .heartbeat: heartbeat
         }
     }
 
@@ -376,6 +380,126 @@ public struct WidgetFace: View {
             }
         }
     }
+
+    // MARK: for fun
+
+    private func tac(_ m: Mood) -> some View { Canvas { c, z in PetArt.draw(&c, z, m, m == .dancing ? 0.175 : 1.1, signs: k.fg) } }
+    @ViewBuilder private var pet: some View {
+        let p = s.pet ?? .init(on: false, name: "Tac", mood: .sleepy, food: 0, joy: 0), m = p.on ? p.mood : .sleepy
+        if small {
+            VStack(spacing: 2) { tac(m).frame(maxWidth: .infinity, maxHeight: .infinity); Text(p.name).font(.system(size: 15, weight: .black, design: .rounded)); note(p.on ? m.says : "Click to wake") }
+        } else {
+            HStack(spacing: 14) {
+                tac(m).frame(width: 128).frame(maxHeight: .infinity)
+                VStack(alignment: .leading, spacing: 7) {
+                    Text(p.name).font(.system(size: 21, weight: .black, design: .rounded)).lineLimit(1); note(p.on ? m.says : "Fast asleep")
+                    Spacer(minLength: 0)
+                    if p.on {
+                        level("carrot.fill", p.food, Dawn.amber); level("heart.fill", p.joy, Dawn.red)
+                        HStack(spacing: 7) { chip("Feed", "do/pet/feed"); chip("Pat", "do/pet/pat") }.padding(.top, 2)
+                    } else { chip("Wake up", "do/pet/on") }
+                }
+            }
+        }
+    }
+    private func level(_ i: String, _ v: Double, _ c: Color) -> some View { HStack(spacing: 7) { Image(systemName: i).font(.system(size: 10, weight: .bold)).frame(width: 14); bar(v, k.accent == Dawn.ink ? k.accent : c, 7) } }
+
+    @ViewBuilder private var achievements: some View {
+        let g = s.goals ?? .init(won: 0, all: 16, last: [], next: [])
+        if small {
+            VStack(alignment: .leading, spacing: 5) {
+                head(); Spacer(minLength: 0)
+                HStack(alignment: .firstTextBaseline, spacing: 4) { giant("\(g.won)", 52); Text("of \(g.all)").font(.system(size: 14, weight: .bold)).foregroundStyle(k.dim) }
+                bar(Double(g.won) / Double(max(g.all, 1)), k.accent)
+                note(g.next.first.map { "Next: \($0.title)" } ?? "All of them")
+            }
+        } else {
+            HStack(spacing: 18) {
+                VStack(alignment: .leading, spacing: 0) {
+                    head().fixedSize(); Spacer(minLength: 0); HStack(alignment: .firstTextBaseline, spacing: 4) { giant("\(g.won)", 52); Text("of \(g.all)").font(.system(size: 13, weight: .bold)).foregroundStyle(k.dim).fixedSize() }; Spacer(minLength: 0)
+                    HStack(spacing: -5) { ForEach(Array(g.last.prefix(5).enumerated()), id: \.offset) { i, x in Image(systemName: x).font(.system(size: 10, weight: .black)).foregroundStyle(onAccent).frame(width: 24, height: 24).background(Circle().fill(k.accent)).overlay(Circle().strokeBorder(k.fg == .white ? Dawn.ink : .white, lineWidth: 2)).zIndex(Double(9 - i)) } }
+                }
+                .frame(width: 104, alignment: .leading)
+                VStack(alignment: .leading, spacing: 10) {
+                    if g.next.isEmpty { Spacer(); Text("You have them all").font(.system(size: 20, weight: .heavy)); Spacer() }
+                    ForEach(Array(g.next.prefix(3).enumerated()), id: \.offset) { _, x in
+                        HStack(spacing: 9) { Image(systemName: x.symbol).font(.system(size: 14, weight: .bold)).foregroundStyle(k.accent).frame(width: 22); VStack(alignment: .leading, spacing: 4) { HStack { Text(x.title).font(.system(size: 12.5, weight: .bold)).lineLimit(1); Spacer(minLength: 4); Text("\(Int(x.done * 100))%").font(.system(size: 11.5, weight: .bold)).monospacedDigit().foregroundStyle(k.dim) }; bar(x.done, k.accent, 6) } }
+                    }
+                }
+                .frame(maxHeight: .infinity)
+            }
+        }
+    }
+
+    private static let skies: [(id: String, name: String, symbol: String)] = [("rain", "Rain", "cloud.rain.fill"), ("storm", "Storm", "cloud.bolt.rain.fill"), ("snow", "Snow", "snowflake"), ("leaves", "Leaves", "leaf.fill"), ("petals", "Petals", "camera.macro")]
+    /// A window with weather on it.
+    private func scene(_ kind: String, _ on: Bool) -> some View {
+        Canvas { c, z in
+            let win = CGRect(x: z.width * 0.2, y: z.height * 0.5, width: z.width * 0.6, height: z.height * 0.5), wet = kind == "rain" || kind == "storm"
+            c.fill(UnevenRoundedRectangle(topLeadingRadius: 9, topTrailingRadius: 9, style: .continuous).path(in: win), with: .color(k.fg.opacity(0.2)))
+            for i in 0..<3 { c.fill(Path(ellipseIn: CGRect(x: win.minX + 8 + Double(i) * 8, y: win.minY + 8, width: 5, height: 5)), with: .color(k.fg.opacity(0.45))) }
+            guard on else { return }
+            let ink = kind == "leaves" ? (k.accent == Dawn.ink ? Dawn.ink : Dawn.amber) : kind == "petals" ? (k.accent == Dawn.ink ? Dawn.ink : Color(red: 1, green: 0.55, blue: 0.65)) : kind == "snow" ? k.fg : k.accent
+            for i in 0..<34 {
+                let a = (Double(i) * 0.7549 + 0.3).truncatingRemainder(dividingBy: 1), b = (Double(i) * 0.5698 + 0.05).truncatingRemainder(dividingBy: 1), x = a * z.width, y = b * z.height
+                if win.contains(CGPoint(x: x, y: y)) { continue }
+                if wet { var p = Path(); p.move(to: CGPoint(x: x, y: y)); p.addLine(to: CGPoint(x: x + (kind == "storm" ? 5 : 1.5), y: y + 12)); c.stroke(p, with: .color(ink.opacity(0.85)), style: .init(lineWidth: 1.8, lineCap: .round)) }
+                else if kind == "snow" { let r = 1.5 + a * 1.7; c.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)), with: .color(ink)) }
+                else if i % 2 == 0 { var g = c; g.translateBy(x: x, y: y); g.rotate(by: .degrees(a * 360)); g.fill(Path(ellipseIn: CGRect(x: -5, y: -2.6, width: 10, height: 5.2)), with: .color(ink)) }
+            }
+            if !wet { // what has piled up on it
+                let tops = [0.0, 6, 9, 7, 11, 8, 5, 0], w = win.width / Double(tops.count - 1), at = { (i: Int) in CGPoint(x: win.minX + Double(i) * w, y: win.minY + 4 - tops[i]) }
+                var p = Path(); p.move(to: CGPoint(x: win.minX, y: win.minY + 6)); p.addLine(to: at(0))
+                for i in 1..<tops.count { let a = at(i - 1), b = at(i); p.addCurve(to: b, control1: CGPoint(x: a.x + w / 2, y: a.y), control2: CGPoint(x: b.x - w / 2, y: b.y)) }
+                p.addLine(to: CGPoint(x: win.maxX, y: win.minY + 6)); p.closeSubpath(); c.fill(p, with: .color(ink))
+            }
+            if kind == "storm" { var p = Path(); let o = CGPoint(x: z.width * 0.86, y: 2); p.move(to: o); p.addLine(to: CGPoint(x: o.x - 11, y: o.y + 21)); p.addLine(to: CGPoint(x: o.x - 2, y: o.y + 21)); p.addLine(to: CGPoint(x: o.x - 9, y: o.y + 40)); p.addLine(to: CGPoint(x: o.x + 9, y: o.y + 15)); p.addLine(to: CGPoint(x: o.x + 1, y: o.y + 15)); p.closeSubpath(); c.fill(p, with: .color(k.accent == Dawn.ink ? Dawn.ink : Dawn.amber)) }
+        }
+    }
+    @ViewBuilder private var weather: some View {
+        let w = s.sky ?? .init(on: false, kind: "rain", amount: 0.5, outside: nil), name = Self.skies.first { $0.id == w.kind }?.name ?? "Rain"
+        if small {
+            VStack(alignment: .leading, spacing: 3) { scene(w.kind, w.on).frame(maxWidth: .infinity, maxHeight: .infinity); giant(w.on ? (w.outside == "Dry outside" ? "Dry" : name) : "Clear", 26); note(w.on ? (w.outside == nil ? "On your desktop" : "Same as outside") : "Nothing falling") }
+        } else {
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 3) { scene(w.kind, w.on).frame(maxWidth: .infinity, maxHeight: .infinity); giant(w.on ? (w.outside == "Dry outside" ? "Dry" : name) : "Clear", 24) }.frame(width: 118)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 3), spacing: 7) {
+                    ForEach(Self.skies + [("off", "Off", "xmark")], id: \.id) { x in
+                        let on = x.id == (w.on ? w.kind : "off")
+                        Go(to: url("do/sky/\(x.id)")) { VStack(spacing: 5) { Image(systemName: x.symbol).font(.system(size: 16, weight: .bold)).frame(height: 18); Text(x.name).font(.system(size: 11, weight: .bold)).lineLimit(1) }.frame(maxWidth: .infinity).frame(height: 61).foregroundStyle(on ? onAccent : k.fg).background(tile(14, on)) }
+                    }
+                }
+            }
+        }
+    }
+
+    /// One beat, drawn the way a monitor does.
+    private struct Beats: Shape {
+        let n: Int
+        func path(in r: CGRect) -> Path {
+            var p = Path(); let w = r.width / Double(n), pts: [(Double, Double)] = [(0, 0), (0.28, 0), (0.34, 0.12), (0.4, 0), (0.45, -0.12), (0.51, 0.95), (0.57, -0.42), (0.62, 0), (0.74, 0.2), (0.82, 0), (1, 0)]
+            for b in 0..<n { for (i, q) in pts.enumerated() { let c = CGPoint(x: r.minX + (Double(b) + q.0) * w, y: r.maxY - r.height * 0.32 - q.1 * r.height * 0.66); if b == 0, i == 0 { p.move(to: c) } else { p.addLine(to: c) } } }
+            return p
+        }
+    }
+    @ViewBuilder private var heartbeat: some View {
+        let b = s.beats ?? [], last = b.last
+        if let last {
+            if small {
+                VStack(alignment: .leading, spacing: 4) { head(); Beats(n: 2).stroke(k.accent, style: .init(lineWidth: 3, lineCap: .round, lineJoin: .round)).frame(maxHeight: .infinity); big("\(last.bpm)", "bpm"); ago(last.at) }
+            } else {
+                HStack(alignment: .bottom, spacing: 20) {
+                    VStack(alignment: .leading, spacing: 2) { head(); Spacer(minLength: 0); big("\(last.bpm)", "bpm"); ago(last.at) }
+                    VStack(spacing: 10) {
+                        Beats(n: 4).stroke(k.accent, style: .init(lineWidth: 3, lineCap: .round, lineJoin: .round)).frame(maxHeight: .infinity)
+                        chip("Read my pulse", "do/pulse/read")
+                    }
+                }
+            }
+        } else if small { empty("No pulse yet") }
+        else { VStack(alignment: .leading, spacing: 8) { head(); Beats(n: 5).stroke(k.track, style: .init(lineWidth: 3, lineCap: .round, lineJoin: .round)).frame(maxHeight: .infinity); chip("Read my pulse", "do/pulse/read") } }
+    }
+    private func ago(_ d: Date) -> some View { note(Calendar.current.isDateInToday(d) ? "Today, \(d.formatted(date: .omitted, time: .shortened))" : d.formatted(.dateTime.day().month().hour().minute())) }
 
     // MARK: pieces
 
