@@ -124,7 +124,7 @@ A swipe only decides. Nothing moves until you review the bin, every file is chec
 </p>
 
 ### Widgets
-**On the desktop and in Notification Center:** 23 widgets in 43 sizes, in three looks. Medium and larger ones have buttons. Right-click the desktop, choose Edit Widgets, then Tactile. macOS limits how often a widget may refresh, so numbers that drift are minutes old rather than live. **In the menu bar:** ten small ones, each its own icon.
+**On the desktop and in Notification Center:** 27 widgets in 51 sizes, in three looks. Medium and larger ones have buttons. Right-click the desktop, choose Edit Widgets, then Tactile. macOS limits how often a widget may refresh, so numbers that drift are minutes old rather than live. **In the menu bar:** fifteen small ones, each its own icon.
 
 ![Widgets](docs/images/widgets.png)
 
@@ -216,7 +216,7 @@ From 1.4.0, Tactile asks GitHub once a day whether there is a newer version and 
 
 ## Build
     ./scripts/build.sh          # builds, signs, installs ~/Applications/Tactile.app
-    ./scripts/make_dmg.sh 1.6.0 # also packages dist/Tactile-1.6.0.dmg
+    ./scripts/make_dmg.sh 1.7.0 # also packages dist/Tactile-1.7.0.dmg
 
 Diagnostics: `--featuretest` (launcher, window switcher, charge rules and equaliser checks; changes nothing), `--switchertest PID` (moves the three windows of a test app), `--chargetest` (sets the charge limit to 80% for a second and puts it back), `--sensortest` (reads every sensor), `--awaketest` (closed-lid mode checks), `--mousetest` (scroll handling checks), `--utilitytest DIR` (clipboard, stats and tweaks checks), `--windowtest DIR` (window snapping on a test window), `--screenshots DIR --onboarding-only`, `--tour` (open the welcome tour again), `--screenshots DIR` (the README images), `--render-all DIR` (offscreen renders), `--probe 10`, `--selftest`, `--storagetest DIR` (scanner and moving rules on made-up files), `--storagescan DIR` (time a scan), `--widgets DIR` (draw every Mac widget).
 

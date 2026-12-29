@@ -95,7 +95,7 @@ struct MacDemo: View {
             NotchMini(form: c.notch.form, finish: c.notch.finish, rich: c.notch.musicActivity ? .music : c.notch.hud ? .volume : .plain).frame(width: 104, height: 76).scaleEffect(x: 4.4 * c.notch.openWidth / 600, y: 4.4, anchor: .top).frame(maxHeight: .infinity, alignment: .top)
         case .games:
             HStack(spacing: 26) {
-                Canvas { g, s in PetFace.draw(&g, s, .happy, t) }.frame(width: 132, height: 110)
+                Canvas { g, s in PetArt.draw(&g, s, .happy, t) }.frame(width: 132, height: 110)
                 VStack(alignment: .leading, spacing: 4) { Text(c.fun.petName).font(.giant(38)); Text("Lives in your notch").font(.system(size: 21, weight: .medium)).opacity(0.65) }
             }
             .foregroundStyle(.white).padding(.horizontal, 44).padding(.top, 34).padding(.bottom, 22).background(UnevenRoundedRectangle(bottomLeadingRadius: 44, bottomTrailingRadius: 44, style: .continuous).fill(.black)).frame(maxHeight: .infinity, alignment: .top)

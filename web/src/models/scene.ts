@@ -79,6 +79,8 @@ export interface MacParts {
   /** which key is at a point of the keyboard, in the Mac's own cm; -1 for none */
   keyAt: (x: number, z: number) => number;
   padZ: number; padY: number; padW: number; padD: number;
+  /** the middle of the keyboard's hollow */
+  wellZ: number;
 }
 /** A giant word of the page: when it shows, on which chapter, how it comes and goes. */
 export interface PageWord<W> {

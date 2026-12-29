@@ -103,6 +103,7 @@ final class Ambience: ObservableObject {
 struct SoundMixGrid: View {
     @ObservedObject var store: ConfigStore
     var small = false
+    var ink = Color.white
     var body: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: small ? 78 : 150), spacing: small ? 8 : 12)], spacing: small ? 8 : 12) {
             ForEach(AmbientSound.allCases) { s in
@@ -114,8 +115,8 @@ struct SoundMixGrid: View {
                     .buttonStyle(.plain)
                     Slider(value: v, in: 0...1).controlSize(.mini).tint(small ? Dawn.tangerine : Dawn.mark).accessibilityLabel(s.label)
                 }
-                .foregroundStyle(small ? .white : on ? Dawn.mark : Dawn.text).padding(small ? 8 : 14)
-                .background(RoundedRectangle(cornerRadius: corner(small ? 12 : 18), style: .continuous).fill(small ? .white.opacity(on ? 0.2 : 0.07) : on ? Dawn.tangerine : Dawn.text.opacity(0.07)))
+                .foregroundStyle(small ? ink : on ? Dawn.mark : Dawn.text).padding(small ? 8 : 14)
+                .background(RoundedRectangle(cornerRadius: corner(small ? 12 : 18), style: .continuous).fill(small ? ink.opacity(on ? 0.2 : 0.07) : on ? Dawn.tangerine : Dawn.text.opacity(0.07)))
             }
         }
     }

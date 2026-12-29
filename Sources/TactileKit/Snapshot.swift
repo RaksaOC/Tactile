@@ -11,6 +11,12 @@ public struct WidgetSnapshot: Codable {
     public struct Switch: Codable, Equatable { public var id, name, symbol: String, on: Bool; public init(id: String, name: String, symbol: String, on: Bool) { self.id = id; self.name = name; self.symbol = symbol; self.on = on } }
     public struct Button: Codable, Equatable { public var name, symbol: String; public init(name: String, symbol: String) { self.name = name; self.symbol = symbol } }
 
+    public struct Pet: Codable, Equatable { public var on: Bool, name: String, mood: Mood, food, joy: Double; public init(on: Bool, name: String, mood: Mood, food: Double, joy: Double) { self.on = on; self.name = name; self.mood = mood; self.food = food; self.joy = joy } }
+    public struct Goal: Codable, Equatable { public var title, need, symbol: String, done: Double; public init(title: String, need: String, symbol: String, done: Double) { self.title = title; self.need = need; self.symbol = symbol; self.done = done } }
+    public struct Goals: Codable, Equatable { public var won, all: Int, last: [String], next: [Goal]; public init(won: Int, all: Int, last: [String], next: [Goal]) { self.won = won; self.all = all; self.last = last; self.next = next } }
+    public struct Sky: Codable, Equatable { public var on: Bool, kind: String, amount: Double, outside: String?; public init(on: Bool, kind: String, amount: Double, outside: String?) { self.on = on; self.kind = kind; self.amount = amount; self.outside = outside } }
+    public struct Beat: Codable, Equatable { public var at: Date, bpm: Int; public init(at: Date, bpm: Int) { self.at = at; self.bpm = bpm } }
+
     public var date = Date()
     /// Links that do something carry this key, so that no web page can use them.
     public var key = ""
@@ -30,6 +36,8 @@ public struct WidgetSnapshot: Codable {
     public var padOn = false, padKey = "", pad: [Button] = [], padColumns = 3
     public var switches: [Switch] = []
     public var timerEnd: Date?, timerTotal = 0.0
+    // missing in files from before these widgets
+    public var pet: Pet?, goals: Goals?, sky: Sky?, beats: [Beat]?
 
     public init() {}
     public var used: Double { max(total - free, 0) }
@@ -75,6 +83,10 @@ public struct WidgetSnapshot: Codable {
         s.pad = [("Play / Pause", "playpause.fill"), ("Mission Control", "rectangle.3.group"), ("Screenshot", "camera.viewfinder"), ("Mute", "speaker.slash.fill"), ("Show Desktop", "menubar.dock.rectangle"), ("Apps", "square.grid.3x3.fill")].map(Button.init)
         s.switches = [("pad", "Control Pad", "hand.tap.fill", true), ("notch", "Notch", "rectangle.topthird.inset.filled", true), ("slap", "Slap", "hand.raised.fill", true), ("knock", "Knock Codes", "hand.tap", false), ("snap", "Snapping", "rectangle.split.2x2.fill", true), ("clipboard", "Clipboard", "doc.on.clipboard.fill", true), ("closedLid", "Closed Lid", "laptopcomputer", true), ("motion", "Motion", "gyroscope", false)].map(Switch.init)
         s.timerEnd = Date().addingTimeInterval(1122); s.timerTotal = 1500
+        s.pet = Pet(on: true, name: "Tac", mood: .happy, food: 0.72, joy: 0.88)
+        s.goals = Goals(won: 9, all: 16, last: ["trophy.fill", "hand.raised.fill", "photo.stack.fill", "camera.fill", "moon.stars.fill"], next: [Goal(title: "Thirty faces", need: "30 daily pictures", symbol: "face.smiling.inverse", done: 0.73), Goal(title: "Best friends", need: "Pat your pet 100 times", symbol: "heart.fill", done: 0.64), Goal(title: "Marathon thumb", need: "Scroll 42 kilometres", symbol: "scroll.fill", done: 0.43)])
+        s.sky = Sky(on: true, kind: "snow", amount: 0.5, outside: nil)
+        s.beats = [71, 68, 74, 66, 79, 70, 64, 68].enumerated().map { Beat(at: Date().addingTimeInterval(Double($0.offset - 7) * 86400 - 1500), bpm: $0.element) }
         return s
     }
 }
@@ -106,6 +118,7 @@ public enum WidgetFaceKind: String, CaseIterable, Identifiable {
     case clipboard, playing, timer
     case awake, lid, slaps, light
     case pad, layouts, switches, everything
+    case pet, achievements, weather, heartbeat
     public var id: String { rawValue }
 
     public var title: String {
@@ -133,6 +146,10 @@ public enum WidgetFaceKind: String, CaseIterable, Identifiable {
         case .layouts: return "Window Layouts"
         case .switches: return "Switches"
         case .everything: return "Everything"
+        case .pet: return "Pet"
+        case .achievements: return "Achievements"
+        case .weather: return "Desktop Weather"
+        case .heartbeat: return "Heartbeat"
         }
     }
     public var blurb: String {
@@ -160,6 +177,10 @@ public enum WidgetFaceKind: String, CaseIterable, Identifiable {
         case .layouts: return "Click a zone to put the front window there."
         case .switches: return "Turn features on and off."
         case .everything: return "The whole Mac at a glance."
+        case .pet: return "Your pet, to pat and to feed."
+        case .achievements: return "What you have won and what is close."
+        case .weather: return "Rain, snow or leaves over your windows."
+        case .heartbeat: return "Your last pulse, read through the wrist rest."
         }
     }
     public var symbol: String {
@@ -185,13 +206,17 @@ public enum WidgetFaceKind: String, CaseIterable, Identifiable {
         case .layouts: return "rectangle.split.2x2.fill"
         case .switches: return "switch.2"
         case .everything: return "square.grid.2x2.fill"
+        case .pet: return "pawprint.fill"
+        case .achievements: return "trophy.fill"
+        case .weather: return "cloud.sun.rain.fill"
+        case .heartbeat: return "heart.fill"
         }
     }
     public var sizes: [WidgetSize] {
         switch self {
         case .storage, .system, .battery, .clipboard: return [.small, .medium, .large]
         case .storageRing, .storageBig, .processor, .memory, .heat, .lid, .light: return [.small]
-        case .cleanup, .wifi, .devices, .playing, .timer, .awake, .slaps, .pad: return [.small, .medium]
+        case .cleanup, .wifi, .devices, .playing, .timer, .awake, .slaps, .pad, .pet, .achievements, .weather, .heartbeat: return [.small, .medium]
         case .ports, .layouts, .switches: return [.medium, .large]
         case .everything: return [.large, .extraLarge]
         }
@@ -216,13 +241,18 @@ public enum WidgetFaceKind: String, CaseIterable, Identifiable {
         case .layouts: return "windows"
         case .switches: return "widgets"
         case .everything: return "overview"
+        case .pet: return "games"
+        case .achievements: return "wrapped"
+        case .weather: return "weather"
+        case .heartbeat: return "body"
         }
     }
     /// What a click on the widget itself does.
     public func link(_ s: WidgetSnapshot, size: WidgetSize) -> URL? {
         if self == .timer, size == .small, (s.timerEnd ?? .distantPast) < Date() { return URL(string: "tactile://do/timer/25?k=\(s.key)") }
+        if self == .pet, size == .small || s.pet?.on != true { return URL(string: "tactile://do/pet/\(s.pet?.on == true ? "pat" : "on")?k=\(s.key)") }
         return URL(string: "tactile://page/\(page)")
     }
     /// These change because something happened, so they are refreshed at once; the others wait their turn.
-    public var eventful: Bool { [.clipboard, .playing, .timer, .awake, .slaps, .pad, .switches, .ports].contains(self) }
+    public var eventful: Bool { [.clipboard, .playing, .timer, .awake, .slaps, .pad, .switches, .ports, .achievements, .weather, .heartbeat].contains(self) }
 }

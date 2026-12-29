@@ -29,7 +29,7 @@ struct InfoPage: View {
     var body: some View {
         PageForm(heroHeight: 150) {
             HStack(alignment: .bottom) {
-                VStack(alignment: .leading, spacing: 4) { Text("TACTILE").font(.giant(52)).tracking(-2); Text("Version \(ConfigStore.pretend ? "1.6.0" : Updates.current.description) · © 2026 RaksaOC").font(.system(size: 13, weight: .semibold)).opacity(0.65) }
+                VStack(alignment: .leading, spacing: 4) { Text("TACTILE").font(.giant(52)).tracking(-2); Text("Version \(ConfigStore.pretend ? "1.7.0" : Updates.current.description) · © 2026 RaksaOC").font(.system(size: 13, weight: .semibold)).opacity(0.65) }
                 Spacer(); HeroButton(title: "Source code", symbol: "chevron.left.forwardslash.chevron.right", main: true) { NSWorkspace.shared.open(URL(string: "https://github.com/RaksaOC/Tactile")!) }
             }
             .foregroundStyle(.white).padding(8)

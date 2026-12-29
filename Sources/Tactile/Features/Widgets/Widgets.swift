@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Feature widgets: one menu bar item per Tactile feature, each with its own quick controls.
 enum MenuWidget: String, Codable, CaseIterable, Identifiable {
-    case storage, charge, mixer, controlPad, windows, clipboard, awake, hinge, slap, notch, ring
+    case storage, charge, mixer, controlPad, windows, clipboard, awake, hinge, slap, notch, ring, voice, prompter, sounds, booth
     var id: String { rawValue }
 
     var label: String {
@@ -20,6 +20,10 @@ enum MenuWidget: String, Codable, CaseIterable, Identifiable {
         case .slap: return "Slap"
         case .notch: return "Notch"
         case .ring: return "Ring Light"
+        case .voice: return "Voice Changer"
+        case .prompter: return "Teleprompter"
+        case .sounds: return "Calm Sounds"
+        case .booth: return "Photo Booth"
         }
     }
 
@@ -36,6 +40,10 @@ enum MenuWidget: String, Codable, CaseIterable, Identifiable {
         case .slap: return "hand.raised"
         case .notch: return "rectangle.topthird.inset.filled"
         case .ring: return "rectangle"
+        case .voice: return "waveform"
+        case .prompter: return "text.aligncenter"
+        case .sounds: return "cloud.rain"
+        case .booth: return "camera"
         }
     }
 
@@ -52,6 +60,10 @@ enum MenuWidget: String, Codable, CaseIterable, Identifiable {
         case .slap: return "Turn slap on or off"
         case .notch: return "Turn the notch on or off"
         case .ring: return "Light yourself up, in any colour"
+        case .voice: return "Sound like someone else in calls"
+        case .prompter: return "Your script under the camera"
+        case .sounds: return "Rain, fire and more, mixed"
+        case .booth: return "Four pictures on a strip"
         }
     }
 }
@@ -72,6 +84,8 @@ final class WidgetsController: NSObject, NSMenuDelegate {
             DispatchQueue.main.async { self?.refresh() }
         }.store(in: &cancellables)
         RingLight.shared.$on.removeDuplicates().receive(on: RunLoop.main).sink { [weak self] _ in self?.refresh(only: .ring) }.store(in: &cancellables)
+        Prompter.shared.$on.removeDuplicates().receive(on: RunLoop.main).sink { [weak self] _ in self?.refresh(only: .prompter) }.store(in: &cancellables)
+        VoiceChanger.shared.$running.removeDuplicates().receive(on: RunLoop.main).sink { [weak self] _ in self?.refresh(only: .voice) }.store(in: &cancellables)
         StorageLab.shared.$free.removeDuplicates().receive(on: RunLoop.main).sink { [weak self] _ in self?.refresh(only: .storage) }.store(in: &cancellables)
         PortMonitor.shared.$battery.map(\.percent).removeDuplicates().receive(on: RunLoop.main).sink { [weak self] _ in self?.refresh(only: .charge) }.store(in: &cancellables)
         HingeController.shared.model.$angle
@@ -114,6 +128,9 @@ final class WidgetsController: NSObject, NSMenuDelegate {
             case .controlPad: dim = !c.enabled
             case .slap: dim = !c.slap.enabled
             case .notch: dim = !c.notch.enabled
+            case .voice: symbol = VoiceChanger.shared.running ? "waveform.circle.fill" : "waveform"
+            case .prompter: symbol = Prompter.shared.on ? "text.bubble.fill" : "text.aligncenter"
+            case .sounds: symbol = c.ambience.on ? "cloud.rain.fill" : "cloud.rain"
             case .ring: symbol = RingLight.shared.on ? "rectangle.inset.filled" : "rectangle"
             case .awake:
                 let a = AwakeController.shared
@@ -171,6 +188,10 @@ final class WidgetsController: NSObject, NSMenuDelegate {
             case .slap: return .slap
             case .notch: return .notch
             case .ring: return .ring
+            case .voice: return .voice
+            case .prompter: return .prompter
+            case .sounds: return .ambience
+            case .booth: return .booth
             default: return .menuBar
             }
         }()
@@ -193,6 +214,10 @@ struct WidgetMenuView: View {
             case .charge: ChargeMenu(store: store)
             case .mixer: MixerMenu(store: store)
             case .ring: RingMenu(store: store)
+            case .voice: VoiceMenu(store: store, dismiss: dismiss)
+            case .prompter: PrompterMenu(store: store, dismiss: dismiss)
+            case .sounds: SoundsMenu(store: store)
+            case .booth: BoothMenu(store: store, dismiss: dismiss)
             case .controlPad:
                 Toggle("Control pad", isOn: $store.config.enabled)
             case .slap:
@@ -277,5 +302,80 @@ struct StorageMenu: View {
                 }
             }
         }
+    }
+}
+
+/// A row of signs to choose from, small enough for a menu.
+private struct SignPick<T: Identifiable & Equatable>: View {
+    let items: [T], name: KeyPath<T, String>, symbol: KeyPath<T, String>
+    @Binding var pick: T
+    var body: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
+            ForEach(items) { i in
+                Button { pick = i } label: { VStack(spacing: 4) { Image(systemName: i[keyPath: symbol]).font(.system(size: 15, weight: .bold)).frame(height: 18); Text(i[keyPath: name]).font(.system(size: 10.5, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8) }.frame(maxWidth: .infinity).frame(height: 48).contentShape(Rectangle()) }
+                    .buttonStyle(.plain).foregroundStyle(pick == i ? Dawn.on(Dawn.tangerine) : Color.primary)
+                    .background(RoundedRectangle(cornerRadius: corner(11), style: .continuous).fill(pick == i ? Dawn.tangerine : Color.primary.opacity(0.08))).accessibilityAddTraits(pick == i ? .isSelected : [])
+            }
+        }
+    }
+}
+struct VoiceMenu: View {
+    @ObservedObject var store: ConfigStore
+    let dismiss: () -> Void
+    @ObservedObject private var v = VoiceChanger.shared
+    var body: some View {
+        SignPick(items: VoiceEffect.allCases, name: \.label, symbol: \.symbol, pick: $store.config.voice.effect)
+        Slider(value: $store.config.voice.amount, in: 0...1) { Text("How much") }.labelsHidden()
+        HStack {
+            Button(v.trying ? "Say something…" : "Try it") { v.tryIt() }.disabled(v.trying)
+            Spacer()
+            if v.installed { Toggle("In calls", isOn: $store.config.voice.changer) }
+            else { Button("Set it up for calls…") { dismiss(); DispatchQueue.main.async { MainWindow.shared.show(.voice) } } }
+        }
+        if let n = v.note { Text(n).font(.caption).foregroundStyle(Dawn.red) }
+    }
+}
+struct PrompterMenu: View {
+    @ObservedObject var store: ConfigStore
+    let dismiss: () -> Void
+    @ObservedObject private var p = Prompter.shared
+    var body: some View {
+        Text(store.config.prompter.text.split(whereSeparator: \.isNewline).joined(separator: " ")).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(3).frame(maxWidth: .infinity, alignment: .leading)
+        HStack {
+            Button { dismiss(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { p.toggle() } } label: { Label(p.on ? "Hide" : "Start", systemImage: p.on ? "stop.fill" : "play.fill") }.buttonStyle(.borderedProminent)
+            if p.on { Button { p.playing.toggle() } label: { Image(systemName: p.playing ? "pause.fill" : "play.fill") }.accessibilityLabel(p.playing ? "Pause" : "Play") }
+            Button("Script…") { dismiss(); DispatchQueue.main.async { MainWindow.shared.show(.prompter) } }
+        }
+        HStack(spacing: 8) { Image(systemName: "tortoise.fill"); Slider(value: $store.config.prompter.speed, in: 8...160).accessibilityLabel("Speed"); Image(systemName: "hare.fill") }.foregroundStyle(.secondary)
+        Toggle("Only while I speak", isOn: $store.config.prompter.voice)
+    }
+}
+struct SoundsMenu: View {
+    @ObservedObject var store: ConfigStore
+    var body: some View {
+        Toggle("Play", isOn: $store.config.ambience.on)
+        SoundMixGrid(store: store, small: true, ink: .primary)
+        HStack(spacing: 8) { Image(systemName: "speaker.fill"); Slider(value: $store.config.ambience.volume, in: 0...1).accessibilityLabel("All together"); Image(systemName: "speaker.wave.3.fill") }.foregroundStyle(.secondary)
+        Toggle("With the focus timer", isOn: $store.config.ambience.withTimer)
+    }
+}
+struct BoothMenu: View {
+    @ObservedObject var store: ConfigStore
+    let dismiss: () -> Void
+    @State private var strips: [URL] = []
+    var body: some View {
+        Button { dismiss(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { Stage.show(.booth) } } label: { Label("Open the booth", systemImage: "camera.fill").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).controlSize(.large)
+        Picker("Filter", selection: $store.config.booth.filter) { ForEach(BoothFilter.allCases) { Text($0.label).tag($0) } }
+        Toggle("Light up the screen", isOn: $store.config.booth.light)
+        Toggle("Date on the strip", isOn: $store.config.booth.caption)
+        if !strips.isEmpty {
+            HStack(spacing: 10) { ForEach(strips, id: \.self) { u in if let i = NSImage(contentsOf: u) { Button { NSWorkspace.shared.activateFileViewerSelecting([u]) } label: { Image(nsImage: i).resizable().scaledToFit().frame(height: 110).shadow(radius: 3) }.buttonStyle(.plain).accessibilityLabel(u.lastPathComponent) } } }.frame(maxWidth: .infinity)
+        }
+    }
+    init(store: ConfigStore, dismiss: @escaping () -> Void) {
+        self.store = store; self.dismiss = dismiss
+        guard !ConfigStore.pretend else { return }
+        let all = (try? FileManager.default.contentsOfDirectory(at: Booth.folder, includingPropertiesForKeys: nil)) ?? []
+        _strips = State(initialValue: Array(all.filter { $0.pathExtension == "png" }.sorted { $0.lastPathComponent > $1.lastPathComponent }.prefix(3)))
     }
 }

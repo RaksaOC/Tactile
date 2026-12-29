@@ -1,5 +1,6 @@
 /* Tactile. Liquid glass over aluminium, lit by a dawn.
    The canvas paints the floor, the words, the Mac and every piece of glass; this file only places things. */
+@import './demo/demo.css';
 @font-face{font-family:Archivo;src:url(/assets/fonts/archivo.woff2) format("woff2");font-weight:100 900;font-stretch:62% 125%;font-display:block}
 :root{--ink:#0b0c0d;--on:#fff;--tang:#ff5a1f;--amber:#ffb020;--sky:#6cc4ff;--pad:clamp(14px,2.4vw,36px);--f:Archivo,-apple-system,"Helvetica Neue",Arial,sans-serif}
 *{box-sizing:border-box}

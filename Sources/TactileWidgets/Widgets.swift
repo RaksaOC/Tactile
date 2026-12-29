@@ -55,6 +55,9 @@ struct MachineWidgets: WidgetBundle {
 struct UseWidgets: WidgetBundle {
     var body: some Widget { TactileWidget(.clipboard); TactileWidget(.playing); TactileWidget(.timer); TactileWidget(.awake); TactileWidget(.lid); TactileWidget(.slaps); TactileWidget(.light) }
 }
+struct FunWidgets: WidgetBundle {
+    var body: some Widget { TactileWidget(.pet); TactileWidget(.achievements); TactileWidget(.weather); TactileWidget(.heartbeat) }
+}
 
 @main
 struct AllWidgets: WidgetBundle {
@@ -63,5 +66,6 @@ struct AllWidgets: WidgetBundle {
         StorageWidgets().body
         MachineWidgets().body
         UseWidgets().body
+        FunWidgets().body
     }
 }

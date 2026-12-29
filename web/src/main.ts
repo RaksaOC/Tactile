@@ -10,6 +10,7 @@ import { TOOLS } from './content/icons';
 import { sound, mute, isMuted, audible, wasAudible, onSound, gust, levels, player } from './audio/player';
 import { notchUI } from './content/notch';
 import { toolScreen, copyScreen, COPIES, PASTES, STEP } from './content/tools';
+import { mount } from './demo';
 import { film, filmPad, FILM_KEYS, FILM_AT, LINES, LEN } from './content/film';
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string, r: ParentNode | null = document): T => r!.querySelector(s) as T, $$ = <T extends HTMLElement = HTMLElement>(s: string, r: ParentNode | null = document): T[] => [...r!.querySelectorAll(s)] as T[];
@@ -29,9 +30,8 @@ const FL: Record<string, Floor> = {
   dawn: [['#ff4a12', '#ff8a1c', '#ffe0ae', '#2f9df2'], 1], ink: [['#0b0c0d', '#14110e', '#2c1407', '#b8390c'], 0.85], sky: [['#74caff', '#a5e0ff', '#eaf8ff', '#2596ee'], 1], amber: [['#ffb929', '#ffcb52', '#fff0c4', '#ff9612'], 1],
   alu: [['#d9dee2', '#eef1f3', '#c6cdd3', '#ffffff'], 0.9], tang: [['#ff4c14', '#ff6822', '#ff8b38', '#f23a06'], 1], night: [['#090c0f', '#0d1a25', '#10405f', '#2596ee'], 0.9],
 };
-const SLAPS = ['tang', 'amber', 'sky', 'alu'];
-let slapAt = 0;
-const floorOf = (i: number, p: number) => ['dawn', 'ink', 'sky', p < 0.5 ? 'amber' : 'alu', 'alu', SLAPS[slapAt], 'amber', 'tang', 'sky', 'night', 'dawn'][i];
+// 5 was a section that is gone; the story keeps its own numbers, so the times below stay as they are
+const floorOf = (i: number, p: number) => ['dawn', 'ink', 'sky', p < 0.5 ? 'amber' : 'alu', 'alu', '', 'amber', 'tang', 'sky', 'night', 'dawn'][i];
 const DARK = new Set(['ink', 'night', 'tang']); // white type on these
 
 /* ---------- the download, straight to the newest file ---------- */
@@ -105,12 +105,12 @@ function run() {
   const PI = Math.PI, POSES = [
     [0, 0, 0.075, 0.47, 0.30, -0.44, 0.03, 112], [0.55, 0, 0.05, 0.56, 0.5, 0.1, 0, 112], [1, 0, -0.06, 0.52, 0.8, 0.03, 0, 116], [1.9, 0, -0.145, 0.415, 0.74, 0.05, 0, 117], [3, 0, -0.155, 0.42, 0.74, -0.05, 0, 117], [3.75, 0.05, -1.25, 0.55, 0.3, 0.5, 0.3, 100],
     [6.9, 0, -1.2, 0.5, 0.16, PI + 0.5, 0, 118], [7.35, 0, -0.2, 0.46, 0.16, PI - 0.1, 0, 118], [7.98, 0, -0.2, 0.45, 0.24, -0.3, 0, 118], [8.42, 0, -0.2, 0.5, 0.3, -0.12, 0, 0], [9.5, 0, -0.2, 0.5, 0.3, -0.12, 0, 0],
-    [9.52, 0, -1.15, 0.5, -1.9, -0.5, -0.2, 112], [10.05, 0, -0.17, 0.42, 0.5, -0.5, -0.06, 112], [11, 0, -0.17, 0.42, 0.5, -0.25, 0.03, 112], [11.9, 0, -0.15, 0.56, 0.36, 0.07, 0, 110], [13, 0, -0.15, 0.56, 0.36, -0.07, 0, 110], [13.7, 0, -1.4, 0.55, 0.5, -0.35, -0.1, 110],
+    [9.52, 0, -1.15, 0.56, 1.1, -0.5, -0.1, 110], [11.4, 0, -1.15, 0.56, 1.1, -0.5, -0.1, 110], [11.9, 0, -0.15, 0.56, 0.36, 0.07, 0, 110], [13, 0, -0.15, 0.56, 0.36, -0.07, 0, 110], [13.7, 0, -1.4, 0.55, 0.5, -0.35, -0.1, 110],
     [15.3, 0, -1.25, 0.5, 0.3, 0.5, 0, 108], [15.92, 0, -0.145, 0.45, 0.2, 0.1, 0, 108], [16.56, 0, -0.145, 0.45, 0.2, -0.05, 0, 108], [16.72, 0, -1.3, 0.5, 0.4, -0.4, 0, 108],
     [17, 0, -1.25, 0.5, 0.3, -0.6, 0, 105], [17.9, 0, -0.115, 0.43, 0.17, -0.16, 0, 105], [19, 0, -0.115, 0.43, 0.17, 0.12, 0, 105], [19.92, 0, -0.055, 0.585, 0.17, 0.12, 0, 105], [20.5, 0, -0.055, 0.6, 0.17, -0.10, 0, 105], [20.9, 0, -0.06, 0.41, 0.24, 0.02, 0, 107], [21.01, 0, -0.06, 0.41, 0.24, 0, 0, 107],
   ];
   // slopes that never overshoot (Fritsch and Carlson): the Mac glides through a key instead of stopping at it
-  const JUMP = [6.9, 9.52, 15.3, 17], SL = POSES.map((k, i) => k.map((v, j) => { const a = POSES[i - 1], b = POSES[i + 1]; if (!j || !a || !b || JUMP.includes(k[0]) || JUMP.includes(b[0])) return 0; const h0 = k[0] - a[0], h1 = b[0] - k[0], d0 = (v - a[j]) / h0, d1 = (b[j] - v) / h1; return d0 * d1 <= 0 ? 0 : (3 * (h0 + h1)) / ((2 * h1 + h0) / d0 + (h1 + 2 * h0) / d1); }));
+  const JUMP = [6.9, 9.52, 11.4, 15.3, 17], SL = POSES.map((k, i) => k.map((v, j) => { const a = POSES[i - 1], b = POSES[i + 1]; if (!j || !a || !b || JUMP.includes(k[0]) || JUMP.includes(b[0])) return 0; const h0 = k[0] - a[0], h1 = b[0] - k[0], d0 = (v - a[j]) / h0, d1 = (b[j] - v) / h1; return d0 * d1 <= 0 ? 0 : (3 * (h0 + h1)) / ((2 * h1 + h0) / d0 + (h1 + 2 * h0) / d1); }));
   const zoomOf = (t: number) => ease(span(t, 16.05, 16.2)) * (1 - ease(span(t, 16.52, 16.62))); // how far into the menu bar we are
   const pose = (t: number) => { let i = POSES.findIndex((k) => k[0] > t); if (i < 0) return POSES.at(-1); if (i === 0) i = 1; const a = POSES[i - 1], b = POSES[i], h = b[0] - a[0], x = clamp((t - a[0]) / h), x2 = x * x, x3 = x2 * x; return a.map((v, j) => (2 * x3 - 3 * x2 + 1) * v + (x3 - 2 * x2 + x) * h * SL[i - 1][j] + (3 * x2 - 2 * x3) * b[j] + (x3 - x2) * h * SL[i][j]); };
 
@@ -118,11 +118,11 @@ function run() {
   const W = (from: number, to: number, sec: number, text: string, o: WordPlace, color: string, mode: WordEntrance, step: number, swap?: 'in' | 'out'): PageWord<Word> => ({ from, to, sec, text, o, color, mode, step, swap, w: new Word(stage, color) });
   const words = [
     W(1.7, 2.6, 1, 'TAP', { w: 0.9, h: 0.44, y: 0.2 }, CREAM, 'squash', 0.07, 'out'), W(2.6, 4, 1, 'DRAW', { w: 0.98, h: 0.44, y: 0.2 }, CREAM, 'fromRight', 0.03, 'in'),
-    W(3.62, 6, 2, 'SNAP', { w: 0.98, h: 0.82 }, INK, 'slam', 0.05), W(7.55, 8.6, 4, '118°', { w: 0.96, h: 0.5, y: 0.18 }, INK, 'rise', 0.05), W(9.72, 12, 5, 'SLAP', { w: 0.98, h: 0.5, y: 0.2 }, INK, 'drop', 0.06),
+    W(3.62, 6, 2, 'SNAP', { w: 0.98, h: 0.82 }, INK, 'slam', 0.05), W(7.55, 8.6, 4, '118°', { w: 0.96, h: 0.5, y: 0.18 }, INK, 'rise', 0.05),
     W(11.62, 12.5, 6, 'COPY', { w: 0.98, h: 0.4, y: 0.23 }, INK, 'rise', 0.05, 'out'), W(12.5, 14, 6, 'PASTE', { w: 0.98, h: 0.4, y: 0.23 }, INK, 'fromRight', 0.03, 'in'), W(17.6, 20, 9, TOOLS[0][0], { w: 0.62, h: 0.105, y: 0.385 }, CREAM, 'squash', 0.03), W(20.66, 99, 10, 'FREE', { w: 0.98, h: 0.5, y: 0.2 }, INK, 'drop', 0.07),
     W(13.6, 16, 7, '240GB', { w: 0.94, h: 0.42, y: 0.2 }, CREAM, 'drop', 0.05), W(15.62, 16.13, 8, 'MENU', { w: 0.98, h: 0.44, y: 0.2 }, INK, 'rise', 0.05), W(16.64, 18, 8, 'WIDGETS', { w: 0.97, h: 0.3, y: -0.012 }, INK, 'squash', 0.03),
   ];
-  const snapW = words[2], lidW = words[3], slapW = words[4], toolW = words[7], gigW = words[9];
+  const snapW = words[2], lidW = words[3], toolW = words[6], gigW = words[8];
 
   /* ---------- pointer ---------- */
   const ptr: { x: number; y: number; in: boolean; over: EventTarget | null } = { x: VW / 2, y: VH * 0.42, in: false, over: null }, drop = { x: VW / 2, y: -80, vx: 0, vy: 0, r: 0 }, spin = { yaw: 0, pitch: 0, v: 0, on: false, px: 0, py: 0, moved: 0 }, ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
@@ -180,7 +180,7 @@ function run() {
   }
 
   /* ---------- the notch ---------- */
-  const CH = [['hero', 'Start'], ['touch', 'Touch'], ['snap', 'Snap'], ['shut', 'Shut'], ['slap', 'Slap'], ['copy', 'Copy'], ['clean', 'Clean'], ['widgets', 'Widgets'], ['all', 'All 29'], ['end', 'Get it']];
+  const CH = [['hero', 'Start'], ['touch', 'Touch'], ['snap', 'Snap'], ['shut', 'Shut'], ['copy', 'Copy'], ['clean', 'Clean'], ['widgets', 'Widgets'], ['all', 'All 35'], ['try', 'Try it'], ['end', 'Get it']];
   const nt = $('#notch'), nx = { w: 230, h: 36, vw: 0, vh: 0 }, nMin = $('#n-min'); let nAct = -1, fps = 60, angNow = 112; const nfs = $$('.nf');
   const ui = notchUI({ chapters: CH, mirror: () => big < 0.02, live: () => [['Lid angle', Math.round(angNow) + '°', angNow / 180], ['Scroll', Math.round((scrollY / Math.max(1, document.documentElement.scrollHeight - VH)) * 100) + '%', scrollY / Math.max(1, document.documentElement.scrollHeight - VH)], ['Frames', Math.round(fps) + ' / s', clamp(fps / 120)], ['Volume', Math.round(pad.vol * 100) + '%', pad.vol]] });
   const setMenu = (o: boolean) => ui.set(o); let shutT = 0;
@@ -197,12 +197,8 @@ function run() {
     if (a === 2) { const k = inOut(span(p, 0.58, 0.76)); $$('.v', nt).forEach((c) => c.setAttribute('stroke-dasharray', `${(c.dataset.v as unknown as number) * k} 100`)); }
   }
 
-  /* ---------- slap ---------- */
-  const jolt = { y: 0, r: 0, vy: 0, vr: 0, cam: 0, f: 0, vf: 0, tf: 0 }; let ringT = -1, ringXY = [0.5, 0.45], shockT = -1, slaps = 0, auto = false;
-  function slapIt(px: number, py: number) {
-    if (ringT >= 0) slapAt = (slapAt + 1) % SLAPS.length; slaps++; ringT = 0; shockT = 0; ringXY = [px / VW, 1 - py / VH]; const n = FL[SLAPS[(slapAt + 1) % SLAPS.length]]; stage.floor('c', n[0], n[1]);
-    slapW.w.kick(px / VW - 0.5, (0.5 - py / VH) / stage.asp, 1); jolt.vy -= 60; jolt.vr += (px < VW / 2 ? 1 : -1) * 5; jolt.cam = 1; if (slaps % 2) jolt.tf -= PI * 2; sound('smack'); $('#slap-l').textContent = ['Slap to pause.', 'Again.', 'Harder.', 'It likes it.', 'Music paused.', 'Still works.'][Math.min(slaps, 5)];
-  }
+  // a knock on the Mac, and the way it settles
+  const jolt = { y: 0, r: 0, vy: 0, vr: 0 };
 
   /* ---------- a day with it */
   let ft = 0, fd = 0, fl = -1; const endL = $('#end-l'), endC = $$('.end-c,.foot');
@@ -221,11 +217,10 @@ function run() {
     const letter = sec === 0 ? stage.title.hit(unitAt(e)) : -1;
     if (letter >= 0 && stage.title.open < 0.3) { stage.title.tap(letter); sound('note', letter); return; }
     const ki = sec === 0 || sec === 1 || sec === 10 ? wellAt() : -1; if (ki >= 0) { held = CODES[ki]; keyDown(held, 'mac'); if (sec === 1) return; }
-    if (sec === 5) { slapIt(e.clientX, e.clientY); return; }
     if (sec === 1 && aim(U.pad)) { if (pad.act === 0) doTap(); else { pad.trail = []; pad.done = false; } return; }
     if ((sec === 0 || sec === 10) && aim(mac)) { spin.on = true; spin.px = e.clientX; spin.py = e.clientY; cv.setPointerCapture(e.pointerId); cv.style.cursor = 'grabbing'; }
   });
-  addEventListener('keydown', (e) => { if (e.code === 'Space' && sec === 5 && !/BUTTON|A|INPUT/.test(document.activeElement?.tagName!)) { e.preventDefault(); slapIt(VW * (0.3 + Math.random() * 0.4), VH * 0.5); } });
+  const inDemo = (e: Event): boolean => document.documentElement.classList.contains('try-on') || !!(e.target as HTMLElement).closest?.('#try');
   const kp: KeyPress[] = U.caps.map(() => ({ v: 0, to: 0 })), black2 = new THREE.Color(), kset = (i: number, on: boolean) => { if (i >= 0) { kp[i].to = on ? 1 : 0; if (on) kp[i].v = Math.max(kp[i].v, 0.55); } };
   const SYM: Record<string, string> = { AltLeft: '⌥', AltRight: '⌥', MetaLeft: '⌘', MetaRight: '⌘', ShiftLeft: '⇧', ShiftRight: '⇧', ControlLeft: '⌃', ControlRight: '⌃', ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Enter: '⏎', Backspace: '⌫', Tab: '⇥', Escape: 'esc', Space: 'space', CapsLock: '⇪', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Backquote: '`' };
   const symOf = (c: string) => SYM[c] || c.replace(/^(Key|Digit|Numpad)/, ''), hud = $('#hud'), down = new Map();
@@ -237,7 +232,7 @@ function run() {
     const ch = sy.length === 1 ? sy.toUpperCase() : ''; if (ch) { words.forEach((w) => w.on && w.w.letters.forEach((l) => { if (l.ch === ch) { l.v!.sy -= 13; l.v!.sx += 3; } })); if (sec === 0) stage.title.letters.forEach((l) => { if (l.ch === ch) { l.v.z -= 2.2; l.v.rx += 11; } }); }
   }
   function keyUp(code: string) { const k = down.get(code); if (!k) return; down.delete(code); kset(k.i, false); k.els.forEach((e: HTMLElement) => e.classList.remove('dn')); if (k.cap) { k.cap.classList.remove('dn'); setTimeout(() => { k.cap.classList.add('go'); setTimeout(() => k.cap.remove(), 260); }, 240); } sound('up'); }
-  addEventListener('keydown', (e) => { if (e.repeat) return; keyDown(e.code, 'kb');
+  addEventListener('keydown', (e) => { if (e.repeat || inDemo(e)) return; keyDown(e.code, 'kb');
     if (sec === 2 && e.ctrlKey && e.altKey) { const n = { ArrowLeft: 1, ArrowRight: 1, KeyE: 2, KeyU: 3, KeyZ: 4 }[e.code]; if (n) { e.preventDefault(); force = { n, y: scrollY }; } }
     if (sec === 6 && e.shiftKey && (e.metaKey || e.ctrlKey) && e.code === 'KeyV') { e.preventDefault(); sound('paper'); }
     if (e.key === 'Tab' || e.metaKey) setTimeout(() => [...down.keys()].forEach((c) => !/^(Meta|Shift|Alt|Control)/.test(c) && keyUp(c)), 180); });
@@ -262,7 +257,7 @@ function run() {
     showTool(clamp(at | 0, 0, n)); strip.pos = mix(strip.pos, pos, strip.on || calm ? 1 : Math.min(1, dt * 14)); strip.was = true;
     tiles.forEach((b, i) => { const d = i - strip.pos, a = Math.abs(d); b.style.visibility = a > 4 ? 'hidden' : ''; if (a <= 4) b.style.transform = `translate3d(${(d * PITCH + Math.sign(d) * Math.min(1, a) * 9).toFixed(1)}px,0,0) scale(${(1 + 0.42 * Math.pow(Math.max(0, 1 - a), 1.5)).toFixed(3)})`; });
   }
-  let toolT = 0; const showTool = (i: number) => { if (i === tool) return; tool = i; toolT = now; if (TOOLS[i][0] === 'KNOCK') jolt.vy -= 8; sound('note', i % 15); toolW.w.set(TOOLS[i][0], toolW.o); if (toolW.w.state !== 'off') toolW.w.enter('squash', 0.018); $('#all-l').textContent = TOOLS[i][1]; };
+  let toolT = 0; const showTool = (i: number) => { if (i === tool) return; tool = i; toolT = now; sound('note', i % 15); toolW.w.set(TOOLS[i][0], toolW.o); if (toolW.w.state !== 'off') toolW.w.enter('squash', 0.018); $('#all-l').textContent = TOOLS[i][1]; };
   function dockStep(p: number, dt: number) {
     if (narrow()) return stripStep(p, dt); if (strip.was) { strip.was = false; tiles.forEach((b) => (b.style.transform = b.style.visibility = '')); }
     const r = tiles.map((b) => b.getBoundingClientRect()); let at = p * (TOOLS.length - 0.01); if (dockI >= 0) at = dockI + 0.5; else if (dockX != null) { let best = 0, d = 1e9; r.forEach((q, i) => { const e = Math.abs(q.left + q.width / 2 - dockX!); if (e < d) { d = e; best = i; } }); at = best + clamp((dockX - r[best].left) / r[best].width) - 0.001; }
@@ -288,7 +283,7 @@ function run() {
   deck.addEventListener('pointerdown', (e) => { if ((e.target! as HTMLElement).closest('.fcard') !== sws[top]?.el) return; hand.on = true; hand.i = top; hand.px = e.clientX; hand.x = 0; deck.setPointerCapture(e.pointerId); sound('paper'); });
   deck.addEventListener('pointermove', (e) => { if (hand.on) hand.x = e.clientX - hand.px; }); const letGo = () => { if (!hand.on) return; hand.on = false; if (Math.abs(hand.x) > 70) swipeTo(hand.i, hand.x < 0); };
   deck.addEventListener('pointerup', letGo); deck.addEventListener('pointercancel', letGo);
-  addEventListener('keydown', (e) => { if (sec === 7 && top < FILES.length && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) { e.preventDefault(); swipeTo(top, e.code === 'ArrowLeft'); } });
+  addEventListener('keydown', (e) => { if (!inDemo(e) && sec === 7 && top < FILES.length && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) { e.preventDefault(); swipeTo(top, e.code === 'ArrowLeft'); } });
   function clean(t: number, p: number, dt: number) {
     const s = span(p, 0.05, 0.95) * FILES.length, rise = ease(span(t, 13.45, 14)); let n = 0, g = 240;
     sws.forEach((c, i) => { const k = ease(span(s - i, 0.34, 1)), dir = pick[i] ? -1 : 1, held = hand.on && hand.i === i, gone = k > 0.5; if (gone) { n = i + 1; if (pick[i]) g += FILES[i][1]; }
@@ -317,7 +312,7 @@ function run() {
     });
   }
   drawMenu(-1, 0);
-  const ROWS = [['dawn-storage-medium', 'ink-lid-small', 'paper-clipboard-medium', 'ink-battery-small', 'ink-system-medium', 'dawn-awake-small', 'ink-pad-medium', 'paper-storageRing-small', 'dawn-wifi-medium', 'ink-processor-small', 'ink-timer-medium'], ['ink-switches-medium', 'dawn-timer-small', 'ink-cleanup-medium', 'paper-heat-small', 'dawn-playing-medium', 'ink-storageBig-small', 'paper-ports-medium', 'dawn-memory-small', 'ink-devices-medium', 'dawn-light-small', 'ink-layouts-medium']];
+  const ROWS = [['dawn-storage-medium', 'ink-lid-small', 'paper-clipboard-medium', 'ink-battery-small', 'ink-system-medium', 'dawn-awake-small', 'ink-pad-medium', 'paper-storageRing-small', 'dawn-pet-medium', 'ink-heartbeat-small', 'ink-achievements-medium'], ['ink-switches-medium', 'dawn-timer-small', 'ink-cleanup-medium', 'paper-heat-small', 'dawn-playing-medium', 'ink-storageBig-small', 'paper-ports-medium', 'dawn-memory-small', 'ink-weather-medium', 'dawn-achievements-small', 'ink-layouts-medium']];
   const wrs = ['#wr1', '#wr2'].map((q, j) => { const el = $(q); el.innerHTML = ROWS[j].map((n) => `<img src="/assets/widgets/${n}.webp" class="${n.split('-')[2]}" alt="" fetchpriority="low" decoding="async">`).join(''); return el; });
   function shelfOf(t: number, p: number, dt: number) {
     const z = zoomOf(t); let hand = -1; if (fine && ptr.in && z > 0.98) for (let i = 0; i < MENUS.length; i++) { v3.set(mItems[i].x * PT - (MW2 * PT) / 2, (MH2 / 2) * PT, 0); const a = stage.project(menuM.localToWorld(v3)); v3.set((mItems[i].x + mItems[i].w) * PT - (MW2 * PT) / 2, (MH2 / 2 - 36) * PT, 0); const b = stage.project(menuM.localToWorld(v3)); if (ptr.x > a.x && ptr.x < b.x && ptr.y > Math.min(a.y, b.y) - 8 && ptr.y < Math.max(a.y, b.y) + 8) hand = i; }
@@ -328,8 +323,9 @@ function run() {
   let toolD = 0, toolHit = false, toolLid = 105;
 
   /* ---------- scroll ---------- */
-  const secs = $$('main>section'), lenis = calm ? null : new Lenis({ lerp: 0.095, wheelMultiplier: 1.15 }); let box: number[][] = [];
-  const measure = () => { stage.resize(); VW = stage.w; VH = stage.h; box = secs.map((s) => [s.offsetTop, s.offsetHeight]); stage.title.layout({ w: 0.965, h: 0.42, y: tall() ? -0.22 : -0.255 }); };
+  const secs = $$('main>section:not(#try)'), trySec = $('#try'), yours = mount(trySec), lenis = calm ? null : new Lenis({ lerp: 0.095, wheelMultiplier: 1.15 }); /** each section's own number in the story: two of them long, its scroll and then the way to the next */
+  const SLOT = [0, 1, 2, 3, 4, 6, 7, 8, 9, 10], HALF = 0.52; let box: Record<number, number[]> = {}, tryEnd = 0;
+  const measure = () => { stage.resize(); VW = stage.w; VH = stage.h; secs.forEach((s, j) => (box[SLOT[j]] = [s.offsetTop, s.offsetHeight])); tryEnd = trySec.offsetTop + trySec.offsetHeight - VH; stage.title.layout({ w: 0.965, h: 0.42, y: tall() ? -0.22 : -0.255 }); };
   measure(); addEventListener('resize', () => { if (fine || document.documentElement.clientWidth !== VW) measure(); });
   // what to know before downloading: every download button opens it, and the file comes from the button inside
   const dlg = $<HTMLDialogElement>('#dlg'), tabs = $$('[role=tab]', dlg), panes = $$('[role=tabpanel]', dlg), showTab = (i: number, focus?: boolean) => { tabs.forEach((b, j) => { b.setAttribute('aria-selected', i === j); b.tabIndex = i === j ? 0 : -1; panes[j].hidden = i !== j; }); $('.dlg-b', dlg).scrollTop = 0; if (focus) tabs[i].focus(); };
@@ -338,14 +334,15 @@ function run() {
   tabs.forEach((b, i) => { b.addEventListener('click', () => { showTab(i); sound('tick'); }); b.addEventListener('keydown', (e) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); showTab((i + d + tabs.length) % tabs.length, true); } }); });
   dlg.addEventListener('close', () => { document.documentElement.classList.remove('modal'); lenis?.start(); }); dlg.addEventListener('cancel', (e) => { e.preventDefault(); shut(); }); dlg.addEventListener('click', (e) => { if (e.target === dlg || (e.target! as HTMLElement).closest('.dlg-x')) shut(); }); ['keydown', 'keyup'].forEach((n) => dlg.addEventListener(n, (e) => e.stopPropagation())); // its keys are not the page's
   $('#dl-go').addEventListener('click', () => { showTab(0); $('#dl-note').textContent = 'Downloading. Now follow the steps above.'; sound('plug'); });
-  $$('a[href^="#"]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); setMenu(false); const s = $(a.getAttribute('href')!), y = s.offsetTop + (s.offsetHeight - VH) * (s.id === 'hero' ? 0 : s.id === 'end' ? 1 : 0.12); lenis ? lenis.scrollTo(y, { duration: 1.6, easing: inOut }) : scrollTo(0, y); }));
-  const timeAt = (y: number) => { const vh = VH; for (let i = 0; i < box.length; i++) { const [top, h] = box[i], end = top + h - vh; if (y < end || i === box.length - 1) return 2 * i + span(y, top, end); if (y < top + h) return 2 * i + 1 + (y - end) / vh; } return 0; };
+  $$('a[href^="#"]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); setMenu(false); const s = $(a.getAttribute('href')!), y = s.offsetTop + (s.offsetHeight - VH) * (s.id === 'hero' ? 0 : s.id === 'end' ? 1 : s.id === 'try' ? 0 : 0.12); lenis ? lenis.scrollTo(y, { duration: 1.6, easing: inOut }) : scrollTo(0, y); }));
+  // from the shut lid to the copies the story skips a stretch: the old Mac leaves in the first half, the next one comes in the second
+  const timeAt = (y: number) => { const vh = VH; for (const i of SLOT) { const [top, h] = box[i], end = top + h - vh; if (i === 9 && y >= end) { if (y < tryEnd) return 19; continue; } if (y < end || i === 10) return 2 * i + span(y, top, end); if (y < top + h) { const q = (y - end) / vh; return i !== 4 ? 2 * i + 1 + q : q < HALF ? 9 + q : 11.4 + ((q - HALF) * 0.6) / (1 - HALF); } } return 0; };
 
   /* ---------- every frame ---------- */
   const dC = new THREE.Quaternion(), dA = { p: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Vector3() }, dB = { p: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Vector3() };
   const v3 = new THREE.Vector3(), glassEls = $$('[data-glass]'), GL = { win: [0.05, 0, 0], dock: [0.10, 2.2, 0], pill: [-0.62, 2, 0] }; let last = performance.now(), cur: string | null = null, hidden = 0;
   // Before the page opens, every scene is drawn once behind the loading screen (#boot), so nothing has to be built while scrolling
-  const WARM = [0.1, 0.8, 1.2, 1.7, 2.1, 2.5, 2.8, 3.2, 3.8, 4.3, 5, 5.6, 6.2, 6.8, 7.3, 7.9, 8.3, 8.8, 9.3, 9.7, 10.2, 11, 11.7, 12.1, 12.6, 13.2, 13.8, 14.4, 15, 15.7, 16.1, 16.35, 16.7, 17.2, 17.8, 18.1, 18.5, 18.9, 19.5, 20.2, 20.7, 21]; let warm = document.documentElement.classList.contains('boot') ? 0 : -1, warmAt = 0;
+  const WARM = [0.1, 0.8, 1.2, 1.7, 2.1, 2.5, 2.8, 3.2, 3.8, 4.3, 5, 5.6, 6.2, 6.8, 7.3, 7.9, 8.3, 8.8, 9.3, 9.51, 11.5, 11.7, 12.1, 12.6, 13.2, 13.8, 14.4, 15, 15.7, 16.1, 16.35, 16.7, 17.2, 17.8, 18.1, 18.5, 18.9, 19.5, 20.2, 20.7, 21]; let warm = document.documentElement.classList.contains('boot') ? 0 : -1, warmAt = 0;
   if (warm === 0) lenis?.stop();
   const wt = () => { // the place on the page to draw while warming, or null
     if (warm < 0) return null; const n = warm++, k = n >> 1; if (!n) warmAt = performance.now(); // two frames each: words are laid out in one and seen in the next
@@ -359,10 +356,10 @@ function run() {
     // a computer that is slow for two seconds on end gets a few less pixels; a pause or a hidden tab does not count
     if (raw < 90 && raw > 30 && !document.hidden) stage.slow += raw; else if (raw <= 30) stage.slow = Math.max(0, stage.slow - raw * 2); if (stage.slow > 2000 && stage.quality > 0.7) { stage.quality = Math.max(0.7, stage.quality - 0.15); stage.slow = 0; measure(); }
     gust(clamp(Math.abs(lenis ? lenis.velocity : 0) / 130));
-    const t = wt() ?? timeAt(scrollY), i = Math.min(10, t / 2 | 0), p = Math.min(1, t - 2 * i), q = t - 2 * i > 1 ? t - 2 * i - 1 : 0; sec = q > 0.5 ? Math.min(10, i + 1) : i; prog = p; const at = (n: number) => clamp(t - 2 * n);
+    const t = wt() ?? timeAt(scrollY), gap = t > 9 && t < 12, i = gap ? 4 : Math.min(10, t / 2 | 0), next = i === 4 ? 6 : Math.min(10, i + 1), p = Math.min(1, t - 2 * i), q = gap ? (t < 11 ? t - 9 : HALF + ((t - 11.4) * (1 - HALF)) / 0.6) : t - 2 * i > 1 ? t - 2 * i - 1 : 0; sec = q > 0.5 ? next : i; prog = p; const at = (n: number) => clamp(t - 2 * n);
     // floors
-    const fa = floorOf(i, p), fb = floorOf(Math.min(10, i + 1), 0), key = fa + '|' + fb; if (key !== cur) { cur = key; stage.floor('a', ...FL[fa]); stage.floor('b', ...FL[fb]); } stage.f.wipe.value = q; stage.f.ptr.value.set(mix(stage.f.ptr.value.x, ptr.x / VW, 0.04), mix(stage.f.ptr.value.y, 1 - ptr.y / VH, 0.04));
-    const lit = span(t, 1, 1.6) * (1 - span(t, 3.2, 3.8)), pz = pose(t), ang = (angNow = pz![7]), shut = t > 8.46 && t < 9.99 ? 1 : t > 8 && t < 9 ? 1 - span(ang, 4, 62) : 0, dusk = shut * (1 - span(t, 9.45, 9.9)); // the room stays dark until it has gone; the light comes back for the next Mac
+    const fa = floorOf(i, p), fb = floorOf(next, 0), key = fa + '|' + fb; if (key !== cur) { cur = key; stage.floor('a', ...FL[fa]); stage.floor('b', ...FL[fb]); } stage.f.wipe.value = q; stage.f.ptr.value.set(mix(stage.f.ptr.value.x, ptr.x / VW, 0.04), mix(stage.f.ptr.value.y, 1 - ptr.y / VH, 0.04));
+    const lit = span(t, 1, 1.6) * (1 - span(t, 3.2, 3.8)), pz = pose(t), ang = (angNow = pz![7]), shut = t > 8.46 && t < 11.99 ? 1 : t > 8 && t < 9 ? 1 - span(ang, 4, 62) : 0, dusk = shut * (1 - span(gap ? q : 0, 0.45, 0.9)); // the room stays dark until it has gone; the light comes back for the next Mac
     stage.f.dim.value = 1 - shut * 0.995; stage.scene.environmentIntensity = mix(0.62, 0.10, dusk) * mix(1, 0.42, lit); stage.key.intensity = mix(1.5, 0.25, dusk) * mix(1, 0.3, lit); stage.rim.intensity = mix(0.35, 2.2, dusk);
     // type on the floor under the top corners and in the lines
     const zt = zoomOf(t), topDark = big > 0.5 || (zt > 0.3 && zt < 0.93) || shut > 0.5 || DARK.has(q > 0.93 ? fb : fa); document.querySelector<HTMLElement>('.top')!.style.color = topDark && !(shut < 0.5 && fa === 'alu') ? '#fff' : INK;
@@ -373,9 +370,9 @@ function run() {
     hologram(t, dt);
     $('#opt').classList.toggle('on', t > 1.8 && t < 3.2); if (rig.visible) { kset(optI, down.has('AltRight') || held === 'AltRight' || (t > 1.75 && t < 3.2)); let ch = false; const hov = fine && ptr.in && (sec === 0 || sec === 1 || sec === 10) && !spin.on ? wellAt() : -1; kp.forEach((k: KeyPress, i: number) => { const v = mix(k.v, k.to, Math.min(1, dt * (k.to ? 38 : 15))), g = i === hov ? 1 : 0; if (Math.abs(v - k.v) > 0.001 || k.h !== g) { k.v = v; k.h = g; U.setKey(i, v); U.keys.setColorAt(i, black2.copy(black).lerp(hotKey, v)); if (g && v < 0.1) black2.set('#3a3d42'), U.keys.setColorAt(i, black2); ch = true; } }); if (ch) U.keys.instanceColor!.needsUpdate = true; cv.style.cursor = spin.on ? 'grabbing' : hov >= 0 ? 'pointer' : ''; }
     if (t > 2.95 && t < 6.1) snap(at(2), t, Math.min(dt, 0.02)); notch(t, at(3), dt); if (t > 11.2 && t < 14.1) copies(t, at(6)); if (t > 13.2 && t < 16.1) clean(t, at(7), dt); if (t > 15.2 && t < 18.1) shelfOf(t, at(8), dt); if (t > 17.2 && t < 20.1) dockStep(at(9), dt);
+    $('#shut-l').style.opacity = String(1 - span(gap ? q : 0, 0.3, 0.5));
     if (t > 7.4 && t < 9) { const d = Math.round(ang) + '°'; if (lidW.w.text !== d) { if (lidW.w.text) sound('cog', ang / 118); lidW.w.set(d, lidW.o); } lidW.w.color(shut > 0.02 ? new THREE.Color(INK).lerp(new THREE.Color('#ff5a1f'), clamp(shut * 1.6)) : INK); $('#shut-l').style.color = shut > 0.4 ? '#fff' : INK; $('#shut-l').textContent = ang < 3 ? 'Lid shut. Still working.' : 'Close it.'; }
-    if (t > 10.14 && t < 10.9 && !auto) { auto = true; slapIt(VW * 0.5, VH * 0.55); }
-    $('#copy-l').style.color = $('#slap-l').style.color = $('.foot').style.color = INK; $('#all-l').style.color = $('#touch-l').style.color = $('#clean-l').style.color = '#fff'; 
+    $('#copy-l').style.color = $('.foot').style.color = INK; $('#all-l').style.color = $('#touch-l').style.color = $('#clean-l').style.color = '#fff'; 
     // words come and go
     const up = ptr.in && fine ? unit() : null; for (const w of words) { const on = t >= w.from && t < w.to; if (on && !w.on) { w.on = true; if (w !== toolW || !w.w.text) w.w.set(w.text, w.o); if (w === toolW && tool >= 0) w.w.set(TOOLS[tool][0], w.o); w.w.enter(calm ? 'wide' : w.swap === 'out' && t > (w.from + w.to) / 2 ? 'fromLeft' : w.swap === 'in' && t > w.from + 0.5 ? 'rise' : w.mode, w.step); if (w !== toolW) sound('word'); } else if (!on && w.on) { w.on = false; w.w.leave(t >= w.to ? (w.swap === 'out' ? 'left' : 1) : w.swap === 'in' ? 'right' : -1); if (t > 2 * w.sec + 1.98) w.w.hide(); } w.w.shift = t > 2 * w.sec + 1 ? Math.min(1.2, t - 2 * w.sec - 1) / stage.asp : 0; for (let s = 0; s < steps; s++) w.w.step(dt / steps, up); }
     if (t < 2.1) heroT.forEach((e) => (e.style.opacity = String(1 - span(t, 0.35, 0.7))));
@@ -383,15 +380,14 @@ function run() {
     const letters = t < 1.15; stage.title.open = calm ? 0 : Math.pow(span(t, 0.02, 1.05), 1.25) * 3.1; if (letters) for (let s = 0; s < steps; s++) stage.title.step(dt / steps, now, up!);
     // the Mac
     if (!spin.on) { spin.yaw += spin.v; spin.v *= Math.pow(0.04, dt); if (sec !== 0 && sec !== 10) { spin.yaw *= Math.pow(0.02, dt); spin.pitch *= Math.pow(0.02, dt); } }
-    if (t > 11.3 && jolt.tf) { jolt.f -= Math.round(jolt.f / (2 * PI)) * 2 * PI; jolt.tf = 0; } // past the slaps no flip is still to come
-    jolt.vy += (-jolt.y * 300 - jolt.vy * 13) * dt; jolt.y += jolt.vy * dt; jolt.vr += (-jolt.r * 260 - jolt.vr * 11) * dt; jolt.r += jolt.vr * dt; jolt.cam *= Math.pow(0.002, dt); jolt.vf += ((jolt.tf - jolt.f) * 26 - jolt.vf * 8.6) * dt; jolt.f += jolt.vf * dt;
+    jolt.vy += (-jolt.y * 300 - jolt.vy * 13) * dt; jolt.y += jolt.vy * dt; jolt.vr += (-jolt.r * 260 - jolt.vr * 11) * dt; jolt.r += jolt.vr * dt;
     toolLid = mix(toolLid, sec === 9 && TOOLS[tool]?.[0] === 'HINGE' && !calm ? 88 + 24 * Math.cos((now - toolT) * 1.5) : ang, Math.min(1, dt * 7)); const lidNow = t > 17 && t < 19.4 ? toolLid : ang;
-    const lean = sec === 1 ? 0.25 : 1, lx = (ptr.x / VW - 0.5) * lean, ly = (ptr.y / VH - 0.5) * lean, S = stage.size(pz![3] * (tall() ? 1.55 : 1)); rig.position.set(pz![1] * stage.vw, pz![2] * stage.vh + jolt.y * 0.12 + Math.sin(now * 0.9) * 0.22 * lean, 0); rig.scale.setScalar(S); rig.rotation.set(pz![4] + ly * 0.10 + spin.pitch + jolt.f, 0, pz![6] + jolt.r * 0.06); turn.rotation.y = pz![5] + lx * 0.22 + spin.yaw; U.lid.rotation.x = -((lidNow - 90) * Math.PI) / 180 + jolt.r * 0.03; rig.visible = !(t > 3.9 && t < 6.95) && !(t > 13.69 && t < 15.31) && !(t > 16.71 && t < 17.01) && !(t > 8.46 && t < 9.51); scr.mat.color.setScalar(mix(1, 0.02, dusk) * clamp(Math.abs(t - 1.3) / 0.12) * clamp(Math.abs(t - 19.4) / 0.1));
+    const lean = sec === 1 ? 0.25 : 1, lx = (ptr.x / VW - 0.5) * lean, ly = (ptr.y / VH - 0.5) * lean, S = stage.size(pz![3] * (tall() ? 1.55 : 1)); rig.position.set(pz![1] * stage.vw, pz![2] * stage.vh + jolt.y * 0.12 + Math.sin(now * 0.9) * 0.22 * lean, 0); rig.scale.setScalar(S); rig.rotation.set(pz![4] + ly * 0.10 + spin.pitch, 0, pz![6] + jolt.r * 0.06); turn.rotation.y = pz![5] + lx * 0.22 + spin.yaw; U.lid.rotation.x = -((lidNow - 90) * Math.PI) / 180 + jolt.r * 0.03; if (t < 15.3 || t > 16.8) menuM.visible = false; rig.visible = !(t > 3.9 && t < 6.95) && !(t > 13.69 && t < 15.31) && !(t > 16.71 && t < 17.01) && !(t > 8.46 && t < 9.51); scr.mat.color.setScalar(mix(1, 0.02, dusk) * clamp(Math.abs(t - 1.3) / 0.12) * clamp(Math.abs(t - 19.4) / 0.1));
     // into the menu bar: the corner of the screen comes to the corner of the window (on a phone, the open menu to its middle)
-    const zk = zoomOf(t); if (zk > 0) { const sm = tall(), Sz = sm ? stage.vw / (400 * PT) : Math.min(stage.vw / (820 * PT), (stage.vh * 0.83) / (405 * PT)); mX = mix(mX || menuMid(0), menuMid(Math.max(0, mAt)), Math.min(1, dt * 7)); rig.scale.setScalar(S * Math.pow(Sz / S, zk)); rig.rotation.x = mix(rig.rotation.x - Math.round(jolt.f / (2 * PI)) * 2 * PI, 0.314 + ly * 0.015, zk); /* whole flips left over from the slaps do not count */ turn.rotation.y = mix(turn.rotation.y, lx * 0.02, zk); rig.updateMatrixWorld(true);
+    const zk = zoomOf(t); if (zk > 0) { const sm = tall(), Sz = sm ? stage.vw / (400 * PT) : Math.min(stage.vw / (820 * PT), (stage.vh * 0.83) / (405 * PT)); mX = mix(mX || menuMid(0), menuMid(Math.max(0, mAt)), Math.min(1, dt * 7)); rig.scale.setScalar(S * Math.pow(Sz / S, zk)); rig.rotation.x = mix(rig.rotation.x, 0.314 + ly * 0.015, zk); turn.rotation.y = mix(turn.rotation.y, lx * 0.02, zk); rig.updateMatrixWorld(true);
       v3.set(sm ? MAC.SW / 2 - (MW2 - mX) * PT : MAC.SW / 2, MAC.CHIN + MAC.SH, 0); U.lid.localToWorld(v3); rig.position.x += ((sm ? 0 : stage.vw * 0.44) - v3.x) * zk; rig.position.y += (stage.vh * 0.355 - v3.y) * zk; rig.position.z -= v3.z * zk; }
     // the other display, and the Mac that goes to stand beside it
-    mon.visible = t > 8.4 && t < 9.99; dmac.visible = t > 8.46 && t < 9.99; if (mon.visible) {
+    mon.visible = t > 8.4 && t < 11.99; dmac.visible = t > 8.46 && t < 11.99; if (mon.visible) {
       const p4 = at(4), mo = ease(span(p4, 0.46, 0.64)), sm = tall(), out = q && i === 4 ? q : 0, s = ((stage.size(0.68 * 1.36) * 31.26) / MW) * (sm ? 1.12 : 0.84), lit4 = Math.pow(span(p4, 0.855, 0.925), 2); drawMon(); layDock(sm); mon.scale.setScalar(s);
       mon.position.set(sm ? 0 : -stage.vw * 0.12, stage.vh * 1.45 * (mix(-1.15, 0.13, mo) + out), -45); mon.rotation.set(0.07 + ly * 0.05, mix(-0.4, 0.1, ease(span(p4, 0.46, 0.8))) + lx * 0.22, 0);
       spill.intensity = 60 * lit4 * s; glow.material.opacity = lit4 * 0.8; refl.material.color.setScalar(lit4); refl.material.opacity = 0.55 * (1 - span(out, 0, 0.14)); monS.mat.color.setScalar(lit4 * (0.96 + 0.04 * Math.sin(now * 40) * (1 - span(p4, 0.9, 0.95))));
@@ -401,10 +397,6 @@ function run() {
       dmac.position.lerpVectors(dA.p, dB.p, k); dmac.position.y += Math.sin(k * PI) * stage.vh * 0.2; dmac.position.z += Math.sin(k * PI) * 14; dmac.quaternion.slerpQuaternions(dA.q, dB.q, inOut(clamp(k * 1.12))); const down1 = fall >= 0.7; if (down1 !== frameWas.sat) { if (down1 && frameWas.sat != null && !out) sound('snap'); frameWas.sat = down1; } dmac.scale.lerpVectors(dA.s, dB.s, k);
       const inn = p4 > 0.775; if (inn !== frameWas.dock) { if (inn && frameWas.dock != null && !out) sound('plug'); frameWas.dock = inn; }
     }
-    // shake, ring, shock
-    if (ringT >= 0) { ringT += dt * 1.55; stage.f.ring.value.set(ringXY[0], ringXY[1], Math.pow(ringT, 1.5) * 1.7); if (ringT > 1.25) { ringT = -1; stage.f.ring.value.z = 0; slapAt = (slapAt + 1) % SLAPS.length; cur = null; if (i === 5 || q) { const f2 = FL[floorOf(i, p)]; stage.floor('a', ...f2); } } } if (shockT >= 0) { shockT += dt * 1.3; stage.u.shock.value.set(ringXY[0], ringXY[1], shockT, 1); if (shockT >= 1) { shockT = -1; stage.u.shock.value.z = 0; } }
-    if (sec !== 5 && ringT >= 0 && (t < 9 || t > 12)) { ringT = -1; stage.f.ring.value.z = 0; }
-    stage.cam.position.x = Math.sin(ms * 0.09) * jolt.cam * 1.1; stage.cam.position.y = Math.cos(ms * 0.11) * jolt.cam * 1.1;
     stage.cam.updateMatrixWorld(); stage.scene.updateMatrixWorld();
     // glass: what is on the page now, and the drop
     const list = []; for (const el of glassEls) { const r = el.getBoundingClientRect(); if (r.bottom < -40 || r.top > VH + 40 || r.right < -40 || r.left > VW + 40 || !r.width || ((el.closest('.end-c') || el) as HTMLElement).style.visibility === 'hidden') continue; const g = el.classList.contains('win') ? GL.win : el.id === 'dock' ? GL.dock : GL.pill; list.push({ x: r.left, y: r.top, w: r.width, h: r.height, r: el.classList.contains('win') ? 30 : el.id === 'dock' ? 26 : 99, tint: g[0], frost: g[1], zoom: g[2] }); }
@@ -416,8 +408,8 @@ function run() {
     // the notch says what is going on
     if (say) { say[1] -= dt; if (say[1] <= 0) say = null; } if (sec !== frameWas.sec) { if (frameWas.sec != null) sound(sec > frameWas.sec ? 'whoosh' : 'sink'); frameWas.sec = sec; frameWas.at = ms; } const fresh = ms - frameWas.at! < 3200;
     if (ang < 2 !== frameWas.shut) { if (frameWas.shut != null && t > 8 && t < 9.5) sound('lid'); frameWas.shut = ang < 2; } const mOn = t > 8.8 && t < 9.9; if (mOn && !frameWas.mon) sound('on'); frameWas.mon = mOn; const pst = at(6) > 0.74; if (pst !== frameWas.pst && t > 11.9 && t < 13.2) sound('riffle'); frameWas.pst = pst;
-    ui.status(say ? { k: 'say', ic: 'copy', t: say[0], v: '', c: '#ffb020' } : sec === 1 ? (pad.act ? { k: 'draw', ic: 'draw', t: pad.done ? 'Screenshot' : 'Circle', v: pad.done ? 'Saved' : 'Drawing', c: '#ffb020' } : pad.edge ? (pad.edge === 'top' ? { k: 'trk', ic: 'pad', t: 'Track', v: pad.song, c: '#ffb020' } : { k: 'e' + pad.edge, ic: pad.edge === 'right' ? 'vol' : 'pad', t: EDGES[pad.edge][0], v: '', m: { right: pad.vol, left: pad.light, bottom: pad.seek }[pad.edge], c: '#fff' }) : { k: 'pad', ic: 'pad', t: 'Control pad', v: PADS[Math.max(0, pad.hot)][1].split(' ')[0], c: '#ff5a1f' }) : sec === 2 ? { k: 'snap', ic: 'snap', t: 'Snapped', v: NAMES[Math.max(0, lay)], c: '#6cc4ff' } : sec === 4 ? (t > 8.8 ? { k: 'ext', ic: 'screen', t: 'External display', v: '4K', c: '#ffb020' } : { k: 'lid', ic: 'lid', t: 'Lid', v: Math.round(ang) + '°', m: ang / 180, c: '#6cc4ff' }) : sec === 5 ? { k: 'slap', ic: 'hand', t: slaps === 1 ? '1 slap' : slaps + ' slaps', v: (1.2 + ((slaps * 0.73) % 2.4)).toFixed(1) + ' g', c: '#ff5a1f' } : sec === 6 ? { k: 'cl', ic: 'copy', t: 'Clipboard', v: ((n) => (n === 1 ? '1 item' : n + ' items'))(COPIES.filter((s) => p > s + STEP * 0.72).length), c: '#ffb020' } : sec === 7 ? { k: 'sto', ic: 'shelf', t: `${gig} GB free`, v: '', m: gig / 494, c: '#ffb020' } : sec === 8 ? { k: 'wid', ic: 'tools', t: t < 16.62 ? 'Menu bar' : 'Widgets', v: t < 16.62 ? MENUS[Math.max(0, mAt)][1] : '43', c: '#6cc4ff' } : sec === 9 ? { k: 'all', ic: 'grid', t: TOOLS[Math.max(0, tool)][0].toLowerCase().replace(/^./, (c) => c.toUpperCase()), v: `${tool + 1} of ${TOOLS.length}`, c: '#6cc4ff' } : sec === 10 && t > 20.6 ? { k: 'plug', ic: 'bolt', t: 'Plugged in', v: '140 W', c: '#ffb020' } : null);
-    if (big < 0.995) stage.render(now, letters);
+    ui.status(say ? { k: 'say', ic: 'copy', t: say[0], v: '', c: '#ffb020' } : sec === 1 ? (pad.act ? { k: 'draw', ic: 'draw', t: pad.done ? 'Screenshot' : 'Circle', v: pad.done ? 'Saved' : 'Drawing', c: '#ffb020' } : pad.edge ? (pad.edge === 'top' ? { k: 'trk', ic: 'pad', t: 'Track', v: pad.song, c: '#ffb020' } : { k: 'e' + pad.edge, ic: pad.edge === 'right' ? 'vol' : 'pad', t: EDGES[pad.edge][0], v: '', m: { right: pad.vol, left: pad.light, bottom: pad.seek }[pad.edge], c: '#fff' }) : { k: 'pad', ic: 'pad', t: 'Control pad', v: PADS[Math.max(0, pad.hot)][1].split(' ')[0], c: '#ff5a1f' }) : sec === 2 ? { k: 'snap', ic: 'snap', t: 'Snapped', v: NAMES[Math.max(0, lay)], c: '#6cc4ff' } : sec === 4 ? (t > 8.8 ? { k: 'ext', ic: 'screen', t: 'External display', v: '4K', c: '#ffb020' } : { k: 'lid', ic: 'lid', t: 'Lid', v: Math.round(ang) + '°', m: ang / 180, c: '#6cc4ff' }) : sec === 6 ? { k: 'cl', ic: 'copy', t: 'Clipboard', v: ((n) => (n === 1 ? '1 item' : n + ' items'))(COPIES.filter((s) => at(6) > s + STEP * 0.72).length), c: '#ffb020' } : sec === 7 ? { k: 'sto', ic: 'shelf', t: `${gig} GB free`, v: '', m: gig / 494, c: '#ffb020' } : sec === 8 ? { k: 'wid', ic: 'tools', t: t < 16.62 ? 'Menu bar' : 'Widgets', v: t < 16.62 ? MENUS[Math.max(0, mAt)][1] : '51', c: '#6cc4ff' } : sec === 9 ? { k: 'all', ic: 'grid', t: TOOLS[Math.max(0, tool)][0].toLowerCase().replace(/^./, (c) => c.toUpperCase()), v: `${tool + 1} of ${TOOLS.length}`, c: '#6cc4ff' } : sec === 10 && t > 20.6 ? { k: 'plug', ic: 'bolt', t: 'Plugged in', v: '140 W', c: '#ffb020' } : null);
+    if (big < 0.995 && !yours.covers()) stage.render(now, letters);
     ui.step(ms, dt, cv);
   }
   if (location.search.includes('dbg')) window.__t = { stage, mac, film: (v: number) => (ft = v) };
