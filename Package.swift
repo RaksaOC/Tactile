@@ -40,6 +40,14 @@ let package = Package(
                 .linkedFramework("LocalAuthentication"),
                 .linkedFramework("Accelerate"),
                 .linkedFramework("CoreImage"),
+                .linkedFramework("Speech"),
+                .linkedFramework("CoreMotion"),
+                .linkedFramework("CoreBluetooth"),
+                .linkedFramework("ScreenCaptureKit"),
+                .linkedFramework("PDFKit"),
+                .linkedFramework("SceneKit"),
+                .linkedFramework("Security"),
+                .linkedLibrary("sqlite3"),
             ]
         ),
     ]

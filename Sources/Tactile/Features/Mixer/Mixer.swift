@@ -385,7 +385,7 @@ struct MixerRow: View {
                     Text(app.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                     Text(app.playing ? "Playing" : "Quiet").font(.caption).foregroundStyle(.secondary)
                 }
-                .frame(width: 118, alignment: .leading)
+                .frame(width: 92, alignment: .leading)
             }
             Button { mixer.toggleMute(app.id) } label: { Image(systemName: v.muted ? "speaker.slash.fill" : v.volume < 0.01 ? "speaker.fill" : "speaker.wave.2.fill").frame(width: 22).foregroundStyle(v.muted ? Dawn.red : Color.primary) }
                 .buttonStyle(.plain).help(v.muted ? "Unmute \(app.name)" : "Mute \(app.name)").accessibilityLabel(v.muted ? "Unmute \(app.name)" : "Mute \(app.name)")
@@ -404,7 +404,7 @@ struct MixerRow: View {
                     }.pickerStyle(.inline)
                     if !v.untouched { Divider(); Button("Reset") { s.wrappedValue = AppSound() } }
                 } label: { Text(extra(v)).lineLimit(1) }
-                .menuStyle(.borderlessButton).frame(width: 132).help("Equaliser and output for \(app.name)")
+                .menuStyle(.borderlessButton).frame(width: 112).help("Equaliser and output for \(app.name)")
             }
         }
         .padding(.vertical, small ? 0 : 3)
@@ -511,6 +511,7 @@ struct MixerMenu: View {
     @ObservedObject private var mixer = MixerController.shared
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            if store.config.ambience.on { LabeledContent { Slider(value: $store.config.ambience.volume, in: 0...1) } label: { Label("Focus Sounds", systemImage: "cloud.rain.fill") } }
             if mixer.permission != .granted {
                 PermissionRow()
             } else {

@@ -120,6 +120,8 @@ enum ActionKind: String, Codable, CaseIterable, Identifiable {
     case toggleAwake, toggleClosedLid
     case navigateBack, navigateForward
     case launcher, chargeFull, switcher, ringLight
+    case capture, captureText, captureScroll, pickColour, measure, scanCode, prompter, onScreenKeyboard, dictate, handwriting, appWheel
+    case airDraw, headPointer, photoBooth, ejectAll, focusSounds, weather, games, secretNote
 
     var id: String { rawValue }
 
@@ -159,6 +161,7 @@ enum ActionKind: String, Codable, CaseIterable, Identifiable {
         case .chargeFull: return "Charge to 100% Once"
         case .ringLight: return "Ring Light On / Off"
         case .switcher: return "Switcher"
+        default: return extra.label
         }
     }
 
@@ -198,6 +201,7 @@ enum ActionKind: String, Codable, CaseIterable, Identifiable {
         case .chargeFull: return "bolt.fill"
         case .ringLight: return "rectangle.inset.filled"
         case .switcher: return "macwindow.on.rectangle"
+        default: return extra.symbol
         }
     }
 
@@ -300,6 +304,13 @@ struct NotchConfig: Codable, Equatable {
     var enabled = true
     var openOnHover = true
     var hoverDelay = 0.12
+    /// How long the pointer may be away before the notch closes. Not zero: it may only have slipped off the edge.
+    var closeDelay = 0.08
+    /// How fast it opens and closes; 2 is twice as fast.
+    var speed = 1.0
+    var form = NotchForm.notch
+    var finish = NotchFinish.black
+    var place = NotchPlace.auto
     var musicActivity = true
     var hud = true
     var batteryActivity = true
@@ -583,6 +594,20 @@ struct Config: Codable, Equatable {
     var alive = AliveConfig()
     var updates = UpdateConfig()
     var rest = RestConfig()
+    var dashboard = DashConfig()
+    var capture = CaptureConfig()
+    var monitors = MonitorConfig()
+    var prompter = PrompterConfig()
+    var keyboard = KeyboardConfig()
+    var voice = VoiceConfig()
+    var ambience = AmbienceConfig()
+    var body = BodyConfig()
+    var fingers = FingerConfig()
+    var face = FaceConfig()
+    var booth = BoothConfig()
+    var tools = ToolsConfig()
+    var fun = FunConfig()
+    var desk = DeskConfig()
 
     static let defaultButtons: [PadAction] = [
         PadAction(.playPause), PadAction(.missionControl), PadAction(.screenshot),
@@ -638,6 +663,8 @@ final class ConfigStore: ObservableObject {
     static let shared = ConfigStore()
     /// Pictures and tests use made-up settings, which stay out of the files.
     static let pretend = CommandLine.arguments.contains("--screenshots") || CommandLine.arguments.contains("--featuretest")
+    /// Tests on the real hardware: settings of their own, never saved.
+    static let scratch = CommandLine.arguments.contains("--extraslive")
 
     @Published var config: Config {
         didSet {
@@ -661,7 +688,7 @@ final class ConfigStore: ObservableObject {
         if !FileManager.default.fileExists(atPath: fileURL.path), FileManager.default.fileExists(atPath: legacy.path) {
             try? FileManager.default.copyItem(at: legacy, to: fileURL)
         }
-        if let c = Self.load(fileURL) {
+        if Self.scratch { config = Config() } else if let c = Self.load(fileURL) {
             config = c
         } else {
             config = Config()
@@ -699,7 +726,7 @@ final class ConfigStore: ObservableObject {
     }
 
     func save() {
-        guard !Self.pretend else { return }
+        guard !Self.pretend, !Self.scratch else { return }
         let enc = JSONEncoder()
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
         if let data = try? enc.encode(config) {

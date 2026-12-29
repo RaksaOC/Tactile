@@ -442,7 +442,7 @@ struct AwakePage: View {
     private let clock = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
-        PageForm(heroHeight: 150) {
+        PageForm(heroHeight: 150, wide: 680) {
             hero
         } content: {
             Section {
@@ -453,9 +453,7 @@ struct AwakePage: View {
                 Picker("Lid closed with no display", selection: $store.config.awake.noDisplay) {
                     ForEach(NoDisplayAction.allCases) { Text($0.label).tag($0) }
                 }
-            } header: { Text("Closed-lid mode") } footer: {
-                Footnote("Close the lid and keep working on your external display, on battery or power. Plugging or unplugging the charger while the lid is closed doesn't interrupt anything. While this is holding the Mac awake, Apple menu → Sleep won't work: use Sleep Now in Tactile's menu.")
-            }
+            } header: { Text("Closed-lid mode") }
 
             Section {
                 HStack(spacing: 8) {
@@ -473,17 +471,13 @@ struct AwakePage: View {
                     TextField("", text: $store.config.awake.autoApps, prompt: Text("e.g. Xcode, Transmission"))
                         .textFieldStyle(.roundedBorder).frame(maxWidth: 320)
                 }
-            } header: { Text("Keep awake") } footer: {
-                Footnote("Stops idle sleep. Sessions end on their own at the battery limit below.")
-            }
+            } header: { Text("Keep awake") }
 
             Section {
                 SliderRow(title: "On battery, allow sleep at", value: $store.config.awake.batteryFloor, range: 5...50) { "\(Int($0))%" }
                 Toggle("Allow sleep if the Mac gets hot with the lid closed", isOn: $store.config.awake.heatFailsafe)
                 Toggle("Turn the built-in screen off as the lid closes", isOn: $store.config.awake.dimUnderLid)
-            } header: { Text("Safety") } footer: {
-                Footnote("If Tactile quits or crashes while it is holding the Mac awake, a small watchdog turns normal sleep back on within a few seconds.")
-            }
+            } header: { Text("Safety") }
 
             Section {
                 LabeledContent("Helper") {
@@ -504,7 +498,7 @@ struct AwakePage: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
             } header: { Text("Setup") } footer: {
-                Footnote("Reliable closed-lid mode needs macOS's SleepDisabled setting, which only an admin can change. The helper is one file, \(AwakeHelper.file), that lets Tactile run exactly two commands without a password: pmset -a disablesleep 1 and 0. You enter your password once to install it. Without it, Tactile falls back to the kernel's clamshell switch, which is less dependable.")
+                Footnote("Lets Tactile run two commands without a password: pmset disablesleep 1 and 0.")
             }
         }
         .onReceive(clock) { now = $0 }

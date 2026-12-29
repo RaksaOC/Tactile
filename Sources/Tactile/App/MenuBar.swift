@@ -426,7 +426,7 @@ struct MenuBarPage: View {
     @ObservedObject var store: ConfigStore
 
     var body: some View {
-        PageForm(heroHeight: 110) {
+        PageForm(heroHeight: 110, wide: 740) {
             HStack(spacing: 18) {
                 ForEach(StatKind.allCases) { k in
                     let on = store.config.menuBar.stats.contains(k)
@@ -454,27 +454,22 @@ struct MenuBarPage: View {
                             Image(systemName: w.symbol).frame(width: 22)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(w.label)
-                                Text(w.blurb).font(.caption).foregroundStyle(.secondary)
                             }
                         }
                     }
                 }
-            } header: { Text("Tactile widgets") } footer: {
-                Footnote("Each widget is its own menu bar icon with quick controls for that feature. Clipboard opens the history popup in one click; Lid Angle shows the hinge angle live.")
-            }
+            } header: { Text("Tactile widgets") }
             Section {
                 Picker("Style", selection: Binding(get: { store.config.menuBar.look }, set: { store.config.menuBar.style = $0; store.config.menuBar.showGraphs = true })) { ForEach(StatStyle.allCases) { Text($0.label).tag($0) } }.pickerStyle(.segmented)
-                Picker("Colour", selection: $store.config.menuBar.colour) { ForEach(StatColour.allCases) { Text($0.label).tag($0) } }.pickerStyle(.segmented)
+                ChipPicker("Colour", StatColour.allCases, \.menuBar.colour, store, name: \.label)
                 Toggle("All in one item", isOn: $store.config.menuBar.combined)
                 SliderRow(title: "Update every", value: $store.config.menuBar.interval, range: 1...10) { "\(Int($0)) s" }
-            } header: { Text("System stats in the menu bar") } footer: {
-                Footnote("Click a stat above to add it to the menu bar. Click it in the menu bar for details, per-core load and the busiest processes. Hold ⌘ and drag to rearrange.")
-            }
+            } header: { Text("System stats in the menu bar") }
             Section {
                 Toggle("Hide menu bar icons behind an arrow", isOn: $store.config.menuBar.hiderEnabled)
                 SliderRow(title: "Hide again after", value: $store.config.menuBar.autoCollapse, range: 0...60) { $0 < 1 ? "Never" : "\(Int($0)) s" }
             } header: { Text("Tidy the menu bar") } footer: {
-                Footnote("Turn it on, then hold ⌘ and drag the icons you want tucked away to the left of the thin divider. Click the arrow to show or hide them. Icons to the right of the arrow always stay visible.")
+                Footnote("Hold ⌘ and drag icons to the left of the divider to hide them.")
             }
         }
     }

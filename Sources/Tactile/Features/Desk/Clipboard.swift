@@ -600,7 +600,6 @@ struct ClipboardPage: View {
                 VStack(alignment: .trailing, spacing: 6) {
                     Button("Open (\(store.config.clipboard.hotKey.label))") { ClipboardPanel.shared.show() }
                         .buttonStyle(.borderedProminent)
-                    Text("Text, images and files you copy").font(.caption).foregroundStyle(.white.faint(0.6))
                 }
             }
             .padding(.horizontal, 8)
@@ -617,9 +616,7 @@ struct ClipboardPage: View {
                 LabeledContent("Never record from") {
                     TextField("", text: $store.config.clipboard.excludedApps).textFieldStyle(.roundedBorder).frame(maxWidth: 360)
                 }
-            } header: { Text("Settings") } footer: {
-                Footnote("Passwords copied from password managers are skipped: they mark them as private, and Tactile honours that. History stays on this Mac in ~/Library/Application Support/Tactile/Clipboard. ⇧⌘V is also Paste and Match Style in some apps; pick another shortcut if you use that.")
-            }
+            } header: { Text("Settings") }
             Section {
                 TextField("Search", text: $query).textFieldStyle(.roundedBorder)
                 ForEach(history.sorted(query).prefix(150)) { item in

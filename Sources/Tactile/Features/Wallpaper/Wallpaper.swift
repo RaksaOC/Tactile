@@ -32,6 +32,11 @@ struct WallpaperConfig: Codable, Equatable {
     var shuffle = 0.0
     var picture = ""
     var video = ""
+    /// The screen saver: whether, after how many minutes, what, and with the time.
+    var saver = false
+    var saverAfter = 5.0
+    var saverScene = WallScene.desk
+    var saverClock = true
 
     func scene(on screen: String) -> WallScene { screens[screen] ?? scene }
     var palette: Palette {
@@ -230,7 +235,7 @@ final class WallpaperController: ObservableObject {
     private var config: WallpaperConfig { ConfigStore.shared.config.wallpaper }
     @Published private(set) var paused: String?
 
-    static func name(_ s: NSScreen) -> String { s.localizedName }
+    static func name(_ s: NSScreen) -> String { ConfigStore.pretend ? "Display \((NSScreen.screens.firstIndex(of: s) ?? 0) + 1)" : s.localizedName }
     static var level: NSWindow.Level { NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) + 1) }
 
     func start() {
@@ -266,15 +271,9 @@ final class WallpaperController: ObservableObject {
     }
 
     private func show(_ scene: WallScene, on d: Desk, _ c: WallpaperConfig) {
-        if scene == .video {
-            let v = d.art as? FilmView ?? FilmView(frame: d.window.contentLayoutRect)
-            place(v, d); v.show(c, playing: true)
-        } else {
-            let v = d.art as? WallView ?? WallView(frame: d.window.contentLayoutRect)
-            place(v, d); v.scene = scene; v.config = c
-        }
+        let v = WallArt.view(scene, again: d.art, d.window.contentLayoutRect); place(v, d); WallArt.feed(v, scene, c, playing: true)
     }
-    private func place(_ v: NSView, _ d: Desk) { guard d.art !== v else { return }; (d.art as? FilmView)?.show(WallpaperConfig(), playing: false); d.art = v; v.autoresizingMask = [.width, .height]; d.window.contentView = v }
+    private func place(_ v: NSView, _ d: Desk) { guard d.art !== v else { return }; WallArt.stop(d.art); d.art = v; v.autoresizingMask = [.width, .height]; d.window.contentView = v }
 
     static func window(_ s: NSScreen) -> NSWindow {
         let w = NSWindow(contentRect: s.frame, styleMask: .borderless, backing: .buffered, defer: false)
@@ -298,7 +297,7 @@ final class WallpaperController: ObservableObject {
         for d in desks.values {
             let go = why == nil && d.window.occlusionState.contains(.visible)
             if let v = d.art as? WallView, v.isPaused == go { v.isPaused = !go }
-            (d.art as? FilmView)?.show(config, playing: go)
+            (d.art as? FilmView)?.show(config, playing: go); (d.art as? DeskView)?.show(config, playing: go)
         }
     }
 
@@ -308,7 +307,7 @@ final class WallpaperController: ObservableObject {
         monitor = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { [weak self] _ in
             let p = NSEvent.mouseLocation
             guard let self, Self.onDesktop(p) else { return }
-            for d in self.desks.values where d.window.frame.contains(p) { (d.art as? WallView)?.click(at: p) }
+            for d in self.desks.values where d.window.frame.contains(p) { (d.art as? WallView)?.click(at: p); (d.art as? DeskView)?.click() }
         }
     }
 
@@ -336,7 +335,7 @@ final class WallpaperController: ObservableObject {
     private func close() {
         listen(false); shuffle?.invalidate(); shuffle = nil
         if sampling { sampling = false; StatsSampler.shared.release() }
-        desks.values.forEach { ($0.art as? FilmView)?.show(WallpaperConfig(), playing: false); ($0.art as? WallView)?.isPaused = true; $0.window.orderOut(nil) }
+        desks.values.forEach { WallArt.stop($0.art); $0.window.orderOut(nil) }
         desks = [:]; if paused != nil { paused = nil }
     }
     func shutdown() { close() }
@@ -357,6 +356,13 @@ private struct LiveFilm: NSViewRepresentable {
     static func dismantleNSView(_ v: FilmView, coordinator: ()) { v.show(WallpaperConfig(), playing: false) }
 }
 
+private struct LiveDesk: NSViewRepresentable {
+    let config: WallpaperConfig
+    func makeNSView(context: Context) -> DeskView { DeskView(frame: .zero) }
+    func updateNSView(_ v: DeskView, context: Context) { v.show(config, playing: true) }
+    static func dismantleNSView(_ v: DeskView, coordinator: ()) { WallArt.stop(v) }
+}
+
 struct WallpaperPage: View {
     @ObservedObject var store: ConfigStore
     @ObservedObject private var wall = WallpaperController.shared
@@ -372,7 +378,7 @@ struct WallpaperPage: View {
             VStack(alignment: .leading, spacing: 16) {
                 hero(c)
                 if names.count > 1 { Picker("Screen", selection: $screen) { Text("Every screen").tag(""); ForEach(names, id: \.self) { Text($0).tag($0) } }.pickerStyle(.segmented).labelsHidden() }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 14) { ForEach(WallScene.allCases) { tile($0) } }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 14) { ForEach([WallScene.desk] + WallScene.allCases.filter { $0 != .desk }) { tile($0) } }
                 settings(c)
             }
             .padding(24)
@@ -384,7 +390,7 @@ struct WallpaperPage: View {
     private func hero(_ c: WallpaperConfig) -> some View {
         let shape = RoundedRectangle(cornerRadius: corner(26), style: .continuous)
         return ZStack(alignment: .bottomLeading) {
-            Group { if scene == .video { if c.video.isEmpty { Dawn.ink } else { LiveFilm(config: c) } } else if ConfigStore.pretend, CommandLine.arguments.contains("--screenshots"), let i = stills[scene] { Image(decorative: i, scale: 1).resizable() } else { LiveScene(scene: scene, config: c) } }
+            Group { if scene == .video { if c.video.isEmpty { Dawn.ink } else { LiveFilm(config: c) } } else if ConfigStore.pretend, CommandLine.arguments.contains("--screenshots"), let i = stills[scene] { Image(decorative: i, scale: 1).resizable() } else if scene == .desk { LiveDesk(config: c) } else { LiveScene(scene: scene, config: c) } }
             LinearGradient(colors: [.black.opacity(0.62), .clear], startPoint: .bottom, endPoint: .center).allowsHitTesting(false)
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -394,12 +400,13 @@ struct WallpaperPage: View {
                 .allowsHitTesting(false)
                 Spacer()
                 if scene == .video { Button("Choose a video…") { choose([.movie]) { store.config.wallpaper.video = $0 } }.buttonStyle(InkPill(fill: .white.opacity(0.22), text: .white)) }
+                if scene == .desk { Button("Arrange it") { MainWindow.shared.show(.desk) }.buttonStyle(InkPill(fill: .white.opacity(0.22), text: .white)) }
                 if scene == .picture { Button("Choose a picture…") { choose([.image]) { store.config.wallpaper.picture = $0 } }.buttonStyle(InkPill(fill: .white.opacity(0.22), text: .white)) }
                 Button(c.enabled ? "Turn off" : "Put it on the desktop") { store.config.wallpaper.enabled.toggle() }.buttonStyle(InkPill(fill: c.enabled ? .white.opacity(0.22) : Dawn.tangerine, text: c.enabled ? .white : Dawn.mark))
             }
             .padding(20).foregroundStyle(.white)
         }
-        .frame(height: 330).clipShape(shape)
+        .frame(height: 260).clipShape(shape)
         .overlay(shape.strokeBorder(LookBook.shared.theme.surface == .sharp ? Dawn.ink : .white.opacity(0.15), lineWidth: LookBook.shared.theme.surface == .sharp ? 2 : 1).allowsHitTesting(false))
     }
 
@@ -419,18 +426,26 @@ struct WallpaperPage: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain).help(s.blurb).accessibilityAddTraits(on ? .isSelected : [])
+        .buttonStyle(.plain).help(s.blurb).accessibilityAddTraits(on ? .isSelected : []).tryOn { if s.isDrawn { $0.wallpaper.scene = s } }
     }
 
     private func settings(_ c: WallpaperConfig) -> some View {
         Form {
+            Section("Screen saver") {
+                Toggle("Play it when nobody uses the Mac", isOn: $store.config.wallpaper.saver)
+                Picker("Start after", selection: $store.config.wallpaper.saverAfter) { ForEach([1.0, 2, 5, 10, 20, 30, 60], id: \.self) { m in Text(m == 1 ? "1 minute" : m == 60 ? "1 hour" : "\(Int(m)) minutes").tag(m) } }
+                Picker("Screen saver scene", selection: $store.config.wallpaper.saverScene) { ForEach([WallScene.desk] + WallScene.allCases.filter { $0 != .desk && ($0 != .video || !c.video.isEmpty) }) { Text($0.label).tag($0) } }
+                Toggle("Show the time", isOn: $store.config.wallpaper.saverClock)
+                Button("Try the screen saver") { ScreenSaver.shared.play() }
+                
+            }
             Section {
                 Toggle("Follow the pointer", isOn: $store.config.wallpaper.follow)
                 Toggle("React to clicks on the desktop", isOn: $store.config.wallpaper.clicks)
-                if c.clicks { LabeledContent { Button("Open Settings") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Desktop-Settings.extension")!) } } label: { Text("Windows jump aside when you click?"); Text("Set “Click wallpaper to show desktop” to Only in Stage Manager.") } }
+                if c.clicks { LabeledContent { Button("Open Settings") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Desktop-Settings.extension")!) } } label: { Text("Windows jump aside?") } }
             }
             Section {
-                Picker("Colours", selection: $store.config.wallpaper.colours) { ForEach(WallColours.allCases) { Text($0.label).tag($0) } }.pickerStyle(.segmented)
+                ChipPicker("Colours", WallColours.allCases, \.wallpaper.colours, store, name: \.label)
                 if c.colours == .own { ColorPicker("Colour", selection: Binding(get: { (Tone(hex: c.colour) ?? Tone(0, 0, 1)).color }, set: { store.config.wallpaper.colour = Tone($0).hex }), supportsOpacity: false) }
                 SliderRow(title: "Speed", value: $store.config.wallpaper.speed, range: 0.1...2.5) { String(format: "%.1f×", $0) }
                 SliderRow(title: "Dim", value: $store.config.wallpaper.dim, range: 0...0.8) { "\(Int($0 * 100))%" }
@@ -440,7 +455,7 @@ struct WallpaperPage: View {
                 Picker("Detail", selection: $store.config.wallpaper.detail) { ForEach(WallDetail.allCases) { Text($0.label).tag($0) } }.pickerStyle(.segmented)
                 Picker("Smoothness", selection: $store.config.wallpaper.fps) { Text("30").tag(30.0); Text("60").tag(60.0); Text("120").tag(120.0) }.pickerStyle(.segmented)
                 Toggle("Pause on battery", isOn: $store.config.wallpaper.pauseOnBattery)
-            } footer: { Footnote("It also stops when windows cover it, when the screen is off and in Low Power Mode. Your own desktop picture is not touched.") }
+            }
         }
         .formStyle(.grouped).scrollContentBackground(.hidden).scrollDisabled(true).fixedSize(horizontal: false, vertical: true).padding(.horizontal, -20)
     }
@@ -449,7 +464,10 @@ struct WallpaperPage: View {
         let p = NSOpenPanel(); p.allowedContentTypes = types
         if p.runModal() == .OK, let u = p.url { take(u.path) }
     }
+    /// Last, when the page stands still: this one is built on the main thread.
+    private func deskStill() { guard !Task.isCancelled else { return }; DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { stills[.desk] = DeskView.still(320, 200) } }
     private func paint(_ p: Palette) async {
+        defer { deskStill() }
         for s in WallScene.allCases where s.isDrawn {
             if Task.isCancelled { return }
             stills[s] = WallPainter.shared.still(s, 320, 200, palette: p, picture: store.config.wallpaper.picture)

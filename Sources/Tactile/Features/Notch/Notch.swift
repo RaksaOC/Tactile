@@ -36,9 +36,12 @@ final class NotchModel: ObservableObject {
     /// Which way the last change went, for the slide.
     @Published private(set) var forward = true
     private var config: NotchConfig { ConfigStore.shared.config.notch }
-    var page: NotchPageSpec { let l = config.pages; return l.first { $0.id == tab } ?? l[0] }
+    /// One block that has the whole notch for a while: a game, the photo booth.
+    @Published var stage: NotchBlock?
+    var page: NotchPageSpec { if let s = stage { return NotchPageSpec(id: "stage", symbol: s.symbol, blocks: [s]) }; let l = config.pages; return l.first { $0.id == tab } ?? l[0] }
 
     func go(to id: String) {
+        if stage != nil { stage = nil; NotchController.shared.pinned = false; if id == page.id { return } }
         let l = config.pages
         guard id != page.id, let a = l.firstIndex(where: { $0.id == page.id }), let b = l.firstIndex(where: { $0.id == id }) else { return }
         forward = b > a; kept = nil
@@ -51,7 +54,7 @@ final class NotchModel: ObservableObject {
     func borrow(_ id: String) { if id != page.id { kept = page.id; tab = id } }
     /// Closes on the tab you chose, so it is there next time.
     func leave() {
-        state = .closed; CameraMirror.shared.wanted = false
+        state = .closed; stage = nil; CameraMirror.shared.wanted = false
         if let k = kept { kept = nil; tab = k }
     }
     @Published var activity: Activity?
@@ -81,10 +84,19 @@ final class NotchModel: ObservableObject {
         return ConfigStore.shared.config.notch.musicActivity && np.hasTrack && np.isPlaying
     }
 
-    /// Size of the black body (excluding the flared top corners).
+    var frame: NotchFrame { NotchFrame(form: config.form, real: hasRealNotch, open: state == .open, notch: notchSize) }
+    /// Nothing to show while closed.
+    var bare: Bool {
+        activity == nil && !LowBattery.shared.standing && !agentsVisible && !musicVisible && !FocusTimer.shared.running && !Metronome.shared.running && TheftAlarm.shared.state == .disarmed && config.left == .none && config.right == .none
+    }
+
+    /// Size of the body, or of all the pieces together (excluding the flared top corners).
     var visualSize: CGSize {
-        let n = notchSize
-        if state == .open { return config.openSize(notch: n) }
+        let f = frame, n = f.seat
+        if state == .open {
+            let o = config.openSize(notch: notchSize), s = stage == nil ? o : CGSize(width: max(o.width, 640), height: max(o.height, 300))
+            return CGSize(width: s.width, height: s.height + f.below)
+        }
         var s = n
         if let a = activity {
             switch a {
@@ -103,9 +115,21 @@ final class NotchModel: ObservableObject {
             s = CGSize(width: n.width + 2 * 64, height: n.height)
         }
         s.width = max(s.width, n.width + 2 * config.wing)
+        s.width = max(s.width, f.idle)
         if hovering { s.width += 20; s.height += 5 }
         return s
     }
+}
+
+// MARK: - Pace
+
+extension NotchConfig {
+    static let speeds = 0.5...2.0
+    private var pace: Double { min(max(speed, Self.speeds.lowerBound), Self.speeds.upperBound) }
+    /// Opening has a little bounce; closing gets out of the way.
+    func spring(open: Bool) -> Spring { open ? Spring(response: 0.42 / pace, dampingRatio: 0.76) : Spring(response: 0.23 / pace, dampingRatio: 0.94) }
+    var contentIn: Animation { .smooth(duration: 0.35 / pace).delay(0.06 / pace) }
+    var contentOut: Animation { .easeOut(duration: 0.08 / pace) }
 }
 
 // MARK: - Controller
@@ -115,6 +139,8 @@ final class NotchController {
 
     let model = NotchModel()
     private(set) var panel: NSPanel?
+    /// Stays open without the pointer over it.
+    var pinned = false
     private var tracker: Timer?
     private var openWork: DispatchWorkItem?
     private var closeWork: DispatchWorkItem?
@@ -123,7 +149,7 @@ final class NotchController {
     private var lastExternal: Bool?
     private var swipe = NotchSwipe()
     private var scrolls: Any?
-    private static let windowSize = CGSize(width: NotchConfig.openWidths.upperBound + 60, height: NotchConfig.openHeights.upperBound + 50) // room for the widest, and its shadow
+    private static let windowSize = CGSize(width: NotchConfig.openWidths.upperBound + 60, height: NotchConfig.openHeights.upperBound + 140) // room for the widest, and its shadow
 
     private var config: NotchConfig { ConfigStore.shared.config.notch }
 
@@ -166,16 +192,28 @@ final class NotchController {
             guard let last = self.lastExternal, last != b.external, self.config.batteryActivity else { return }
             self.model.show(.charging(b.percent, b.external), for: b.external ? 3 : 2)
         }.store(in: &cancellables)
+        Publishers.CombineLatest(ConfigStore.shared.$config.map(\.notch.place).removeDuplicates(), ConfigStore.shared.$config.map(\.notch.virtualNotchOnOtherScreens).removeDuplicates())
+            .dropFirst().receive(on: RunLoop.main).sink { [weak self] _ in self?.layout() }.store(in: &cancellables)
         ConfigStore.shared.$config.map(\.notch.enabled).removeDuplicates().receive(on: RunLoop.main).sink { [weak self] on in
             if on { self?.layout() } else { self?.panel?.orderOut(nil) }
         }.store(in: &cancellables)
     }
 
     private func targetScreen() -> (NSScreen, Bool)? {
+        func fits(_ s: NSScreen?) -> (NSScreen, Bool)? { s.flatMap { $0.safeAreaInsets.top > 0 ? ($0, true) : config.virtualNotchOnOtherScreens ? ($0, false) : nil } }
+        switch config.place {
+        case .auto: break
+        case .main: if let f = fits(NSScreen.screens.first) { return f }
+        case .pointer: if let f = fits(Self.pointed) { return f }
+        }
         if let s = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) { return (s, true) }
         guard config.virtualNotchOnOtherScreens, let s = NSScreen.main else { return nil }
         return (s, false)
     }
+
+    /// Where the pointer is; the tests put it somewhere else.
+    static var pointer: () -> NSPoint = { NSEvent.mouseLocation }
+    private static var pointed: NSScreen? { let m = pointer(); return NSScreen.screens.first { NSMouseInRect(m, $0.frame, false) } }
 
     /// There is a notch on a screen to show something in.
     var showing: Bool { config.enabled && panel?.isVisible == true }
@@ -218,13 +256,14 @@ final class NotchController {
     private func hitRect() -> NSRect? {
         guard let p = panel, p.isVisible else { return nil }
         let s = model.visualSize
-        let pad: CGFloat = model.state == .open ? 6 : 10
-        return NSRect(x: p.frame.midX - s.width / 2 - pad, y: p.frame.maxY - s.height - pad, width: s.width + 2 * pad, height: s.height + pad + 2)
+        let pad: CGFloat = model.state == .open ? 6 : 10, h = s.height + model.frame.top // the gap above a floating one belongs to it
+        return NSRect(x: p.frame.midX - s.width / 2 - pad, y: p.frame.maxY - h - pad, width: s.width + 2 * pad, height: h + pad + 2)
     }
 
     private func trackMouse() {
+        if config.place == .pointer, config.enabled, model.state == .closed, let s = Self.pointed, let p = panel, abs(p.frame.midX - s.frame.midX) > 1 || abs(p.frame.maxY - s.frame.maxY) > 1, targetScreen()?.0 == s { layout() }
         guard !MissionControl.shared.open, let rect = hitRect() else { return }
-        let mouse = NSEvent.mouseLocation
+        let mouse = Self.pointer()
         let inside = rect.contains(mouse)
         if panel?.ignoresMouseEvents == inside { panel?.ignoresMouseEvents = !inside }
 
@@ -232,7 +271,7 @@ final class NotchController {
         let pb = NSPasteboard(name: .drag)
         let dragging = NSEvent.pressedMouseButtons & 1 != 0 && pb.changeCount != dragCount
         if !dragging, NSEvent.pressedMouseButtons & 1 == 0 { dragCount = pb.changeCount }
-        if dragging, inside, model.state == .closed, let shelf = config.page(with: .shelf) {
+        if dragging, inside, model.state == .closed, let shelf = config.page(with: .shelf) ?? config.page(with: .convert) {
             model.borrow(shelf.id)
             open()
         }
@@ -254,11 +293,20 @@ final class NotchController {
             }
         } else {
             openWork?.cancel()
-            guard model.state == .open else { return }
+            guard model.state == .open, !pinned else { return }
             let w = DispatchWorkItem { [weak self] in self?.close() }
             closeWork = w
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: w)
+            DispatchQueue.main.asyncAfter(deadline: .now() + max(config.closeDelay, 0), execute: w)
         }
+    }
+
+    /// Gives a block the notch. False when there is no notch to use.
+    @discardableResult func present(_ b: NotchBlock, pinned p: Bool) -> Bool {
+        guard config.enabled, panel?.isVisible == true else { return false }
+        openWork?.cancel(); closeWork?.cancel()
+        withAnimation(.spring(response: 0.42, dampingFraction: 0.82)) { model.stage = b }
+        open(); pinned = p
+        return true
     }
 
     func open() {
@@ -270,6 +318,7 @@ final class NotchController {
 
     func close() {
         guard model.state != .closed else { return }
+        pinned = false
         model.leave()
     }
 
@@ -287,7 +336,7 @@ final class NotchController {
     private func swiped(_ e: NSEvent) -> Bool {
         guard config.swipe, model.state == .open, let p = panel, e.window === p else { return false }
         // a long shelf scrolls by itself; the row of tabs always turns the page
-        let top = e.locationInWindow.y > p.frame.height - model.notchSize.height
+        let top = e.locationInWindow.y > p.frame.height - model.frame.top - model.frame.seat.height
         if !top, model.page.blocks.contains(.shelf), CGFloat(ShelfModel.shared.items.count) * 100 > model.visualSize.width / CGFloat(model.page.blocks.count) - 130 { return false }
         let phase: NotchSwipe.Phase = !e.momentumPhase.isEmpty ? .coasting : e.phase.contains(.began) || e.phase.contains(.mayBegin) ? .began : e.phase.contains(.ended) || e.phase.contains(.cancelled) ? .ended : e.phase.isEmpty ? .wheel : .moved
         let way = e.isDirectionInvertedFromDevice ? 1.0 : -1.0 // what the fingers did, whatever the scroll setting
@@ -340,31 +389,6 @@ private final class NotchPanel: NSPanel {
 // MARK: - Shape
 
 /// Notch silhouette: flat top whose corners flare outward into the menu bar, rounded bottom corners.
-struct NotchShape: Shape {
-    var topRadius: CGFloat
-    var bottomRadius: CGFloat
-
-    var animatableData: AnimatablePair<CGFloat, CGFloat> {
-        get { .init(topRadius, bottomRadius) }
-        set { topRadius = newValue.first; bottomRadius = newValue.second }
-    }
-
-    func path(in r: CGRect) -> Path {
-        let t = topRadius, b = min(bottomRadius, (r.height - t) / 1.0, (r.width - 2 * t) / 2)
-        var p = Path()
-        p.move(to: CGPoint(x: r.minX, y: r.minY))
-        p.addQuadCurve(to: CGPoint(x: r.minX + t, y: r.minY + t), control: CGPoint(x: r.minX + t, y: r.minY))
-        p.addLine(to: CGPoint(x: r.minX + t, y: r.maxY - b))
-        p.addQuadCurve(to: CGPoint(x: r.minX + t + b, y: r.maxY), control: CGPoint(x: r.minX + t, y: r.maxY))
-        p.addLine(to: CGPoint(x: r.maxX - t - b, y: r.maxY))
-        p.addQuadCurve(to: CGPoint(x: r.maxX - t, y: r.maxY - b), control: CGPoint(x: r.maxX - t, y: r.maxY))
-        p.addLine(to: CGPoint(x: r.maxX - t, y: r.minY + t))
-        p.addQuadCurve(to: CGPoint(x: r.maxX, y: r.minY), control: CGPoint(x: r.maxX - t, y: r.minY))
-        p.closeSubpath()
-        return p
-    }
-}
-
 struct ShakeEffect: GeometryEffect {
     var animatableData: CGFloat
     func effectValue(size: CGSize) -> ProjectionTransform {
@@ -389,23 +413,20 @@ struct NotchRootView: View {
     @Namespace private var ns
 
     var body: some View {
-        let size = model.visualSize
+        let size = model.visualSize, look = store.config.notch, f = model.frame
         let open = model.state == .open
-        let tr: CGFloat = open ? 16 : 7
-        let br: CGFloat = open ? 30 : (model.activity?.isTall == true ? 18 : 11)
+        let shape = f.shape(tall: model.activity?.isTall == true), tr = shape.topRadius, br = shape.bottomRadius
+        // boxes: the two sides of the closed one are apart too
+        let apart = look.form == .boxes && !open && !model.bare && model.activity?.isTall != true
+        let whole = open ? look.form.whole : !apart
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
-                NotchShape(topRadius: tr, bottomRadius: br)
-                    .fill(Color.black)
-                    .overlay(
-                        NotchShape(topRadius: tr, bottomRadius: br)
-                            .stroke(model.dropTargeted ? Dawn.tangerine : Color.white.opacity(open ? 0.08 : 0), lineWidth: model.dropTargeted ? 2 : 1)
-                    )
-                    .shadow(color: .black.opacity(open ? 0.55 : 0), radius: 18, y: 8)
-                content(open: open)
-                    .padding(.horizontal, tr)
-                    .frame(width: size.width + 2 * tr, height: size.height, alignment: .top)
-                    .clipShape(NotchShape(topRadius: tr, bottomRadius: br))
+                if whole { NotchSkin(shape: shape, finish: look.finish, lifted: open || f.loose, hot: model.dropTargeted) }
+                // over an empty view: contents wider than the growing body would stretch the cut with them
+                Color.clear
+                    .overlay(alignment: .top) { content(open: open).environment(\.wingSkin, apart ? look.finish : nil).padding(.horizontal, tr) }
+                    .frame(width: size.width + 2 * tr, height: size.height)
+                    .clipShape(NotchCut(shape: shape, on: whole))
             }
             .frame(width: size.width + 2 * tr, height: size.height)
             .overlay(alignment: .bottomTrailing) {
@@ -413,13 +434,13 @@ struct NotchRootView: View {
                     Circle().fill(disks.writing ? Dawn.tangerine : Color.green)
                         .frame(width: 5, height: 5)
                         .shadow(color: disks.writing ? .orange : .green, radius: 3)
-                        .padding(.trailing, tr + br * 0.6)
+                        .padding(.trailing, tr + min(br, 14) * 0.6)
                         .padding(.bottom, 4)
                         .transition(.opacity)
                 }
             }
             .modifier(ShakeEffect(animatableData: CGFloat(model.shake)))
-            .contentShape(NotchShape(topRadius: tr, bottomRadius: br))
+            .contentShape(shape)
             .onTapGesture { if !open { controller.open() } }
             .onDrop(of: [.fileURL], isTargeted: $model.dropTargeted) { providers in
                 for p in providers {
@@ -430,10 +451,11 @@ struct NotchRootView: View {
                 if let p = ConfigStore.shared.config.notch.page(with: .shelf) { model.go(to: p.id) }
                 return true
             }
+            .padding(.top, f.top)
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .animation(open ? .spring(response: 0.42, dampingFraction: 0.76) : .spring(response: 0.38, dampingFraction: 0.92), value: model.state)
+        .animation(.spring(store.config.notch.spring(open: open)), value: model.state)
         .animation(.spring(response: 0.32, dampingFraction: 0.62), value: model.hovering)
         .animation(.spring(response: 0.3, dampingFraction: 0.85), value: store.config.notch)
         .animation(.spring(response: 0.4, dampingFraction: 0.74), value: model.activity)
@@ -444,36 +466,36 @@ struct NotchRootView: View {
         .animation(.spring(response: 0.45, dampingFraction: 0.8), value: metronome.running)
         .animation(.spring(response: 0.45, dampingFraction: 0.8), value: alarm.state)
         .animation(.easeOut(duration: 0.12), value: disks.reading || disks.writing)
-        .environment(\.colorScheme, .dark)
-        .foregroundStyle(.white)
+        .environment(\.colorScheme, look.finish.light ? .light : .dark)
+        .foregroundStyle(.lit)
     }
 
     @ViewBuilder
     private func content(open: Bool) -> some View {
         if open {
             OpenNotchView(model: model, ns: ns)
-                .transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.92, anchor: .top)).animation(.smooth(duration: 0.35).delay(0.06)),
-                                        removal: .opacity.animation(.easeOut(duration: 0.12))))
+                .transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.92, anchor: .top)).animation(store.config.notch.contentIn),
+                                        removal: .opacity.animation(store.config.notch.contentOut)))
         } else if let a = model.activity {
-            ActivityView(activity: a, notch: model.notchSize)
+            ActivityView(activity: a, notch: model.frame.seat)
                 .transition(.blurReplace)
                 .id(activityID(a))
         } else if low.standing {
             // stands still: moving would use the last of the battery
-            Wings(notch: model.notchSize, wing: 58) {
+            Wings(notch: model.frame.seat, wing: 58) {
                 LowBatteryPicture(look: store.config.charge.low.look, moves: false).frame(width: 21, height: 21)
             } right: {
                 Text("\(low.percent)%").font(.system(size: 12, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(Color.lowRed)
             }
             .transition(.blurReplace)
         } else if model.agentsVisible {
-            AgentWings(notch: model.notchSize, wing: NotchModel.agentWing, art: model.musicVisible ? AnyView(Artwork(image: player.artwork, size: model.notchSize.height - 10, radius: 6)) : nil)
+            AgentWings(notch: model.frame.seat, wing: NotchModel.agentWing, art: model.musicVisible ? AnyView(Artwork(image: player.artwork, size: model.frame.seat.height - 10, radius: 6)) : nil)
                 .transition(.blurReplace)
         } else if model.musicVisible {
-            MusicWings(notch: model.notchSize, ns: ns)
+            MusicWings(notch: model.frame.seat, ns: ns)
                 .transition(.blurReplace)
         } else if alarm.state != .disarmed {
-            Wings(notch: model.notchSize, wing: 64) {
+            Wings(notch: model.frame.seat, wing: 64) {
                 Image(systemName: alarm.state == .triggered ? "light.beacon.max.fill" : "lock.shield.fill")
                     .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(alarm.state == .triggered ? .red : .green)
@@ -483,19 +505,19 @@ struct NotchRootView: View {
             }
             .transition(.blurReplace)
         } else if metronome.running {
-            Wings(notch: model.notchSize, wing: 64) {
+            Wings(notch: model.frame.seat, wing: 64) {
                 Text("\(Int(metronome.bpm))").font(.system(size: 12, weight: .bold, design: .rounded)).monospacedDigit()
             } right: {
                 HStack(spacing: 3) {
                     ForEach(0..<min(metronome.beats, 6), id: \.self) { i in
-                        Circle().fill(i == metronome.beat ? (i == 0 ? Dawn.tangerine : Color.white) : Color.white.opacity(0.2))
+                        Circle().fill(i == metronome.beat ? (i == 0 ? Dawn.tangerine : Color.lit) : Color.lit.opacity(0.2))
                             .frame(width: 5, height: 5)
                     }
                 }
             }
             .transition(.blurReplace)
         } else if timer.running {
-            Wings(notch: model.notchSize, wing: 64) {
+            Wings(notch: model.frame.seat, wing: 64) {
                 Image(systemName: "timer").font(.system(size: 13, weight: .bold)).foregroundStyle(Dawn.tangerine)
             } right: {
                 Text(FocusTimer.format(timer.remaining)).font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit()
@@ -504,7 +526,7 @@ struct NotchRootView: View {
             .transition(.blurReplace)
         } else if store.config.notch.left != .none || store.config.notch.right != .none {
             let w = store.config.notch.wing
-            Wings(notch: model.notchSize, wing: w) { GlanceView(glance: store.config.notch.left).padding(.horizontal, 4) } right: { GlanceView(glance: store.config.notch.right).padding(.horizontal, 4) }
+            Wings(notch: model.frame.seat, wing: w) { GlanceView(glance: store.config.notch.left).padding(.horizontal, 4) } right: { GlanceView(glance: store.config.notch.right).padding(.horizontal, 4) }
                 .transition(.blurReplace)
         }
     }
@@ -538,14 +560,23 @@ struct Wings<L: View, R: View>: View {
     let wing: CGFloat
     @ViewBuilder var left: L
     @ViewBuilder var right: R
+    @Environment(\.wingSkin) private var skin
 
     var body: some View {
-        HStack(spacing: 0) {
-            left.frame(width: wing, height: notch.height)
-            Spacer(minLength: notch.width)
-            right.frame(width: wing, height: notch.height)
+        if let skin {
+            HStack(spacing: max(notch.width - 18, 6)) {
+                left.frame(width: wing, height: notch.height - 2).notchPiece(60, skin)
+                right.padding(.leading, 9).frame(width: wing, height: notch.height - 2).notchPiece(60, skin)
+            }
+            .frame(height: notch.height)
+        } else {
+            HStack(spacing: 0) {
+                left.frame(width: wing, height: notch.height)
+                Spacer(minLength: notch.width)
+                right.frame(width: wing, height: notch.height)
+            }
+            .frame(height: notch.height)
         }
-        .frame(height: notch.height)
     }
 }
 
@@ -582,8 +613,8 @@ private struct ActivityView: View {
                 HStack(spacing: 6) {
                     GeometryReader { g in
                         ZStack(alignment: .leading) {
-                            Pill().fill(Color.white.opacity(0.18))
-                            Pill().fill(Color.white).frame(width: max(4, g.size.width * value))
+                            Pill().fill(Color.lit.opacity(0.18))
+                            Pill().fill(Color.lit).frame(width: max(4, g.size.width * value))
                         }
                     }
                     .frame(height: 5)
@@ -597,7 +628,7 @@ private struct ActivityView: View {
             Wings(notch: notch, wing: 74) {
                 Image(systemName: plugged ? "bolt.fill" : "powerplug")
                     .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(plugged ? .green : .white)
+                    .foregroundStyle(plugged ? .green : .lit)
                     .scaleEffect(pulse ? 1.15 : 0.9)
                     .onAppear { withAnimation(.easeInOut(duration: 0.6).repeatForever()) { pulse = true } }
             } right: {
@@ -629,7 +660,7 @@ private struct ActivityView: View {
                     Text(connected ? name : "\(name) disconnected").font(.system(size: 13, weight: .semibold, design: .rounded)).lineLimit(1)
                     ForEach(batteries, id: \.self) { b in
                         HStack(spacing: 3) {
-                            Text(b.label == "Battery" ? "" : String(b.label.prefix(1))).foregroundStyle(.white.faint(0.55))
+                            Text(b.label == "Battery" ? "" : String(b.label.prefix(1))).foregroundStyle(.lit.faint(0.55))
                             BatteryGlyph(level: Double(b.percent) / 100, charging: false)
                             Text("\(b.percent)%").monospacedDigit()
                         }
@@ -659,7 +690,7 @@ private struct ActivityView: View {
             HStack(spacing: 6) {
                 Text(title).font(.system(size: 13, weight: .semibold, design: .rounded)).lineLimit(1)
                 if let d = detail {
-                    Text(d).font(.system(size: 12, design: .rounded)).foregroundStyle(.white.faint(0.6)).lineLimit(1)
+                    Text(d).font(.system(size: 12, design: .rounded)).foregroundStyle(.lit.faint(0.6)).lineLimit(1)
                 }
             }
             .frame(height: 34)
@@ -716,45 +747,68 @@ struct Artwork: View {
     }
 }
 
-/// Animated equalizer bars (driven by play state).
+/// Animated equalizer bars, driven by the sound itself or, without it, by whether something plays.
+/// They are plain layers: SwiftUI would lay out the whole notch again for every step.
 struct Visualizer: View {
     let playing: Bool
     let bars: Int
     let maxHeight: CGFloat
-    @ObservedObject private var spectrum = AudioSpectrum.shared
 
     var body: some View {
-        if spectrum.running {
-            HStack(spacing: 2.5) {
-                ForEach(0..<bars, id: \.self) { i in
-                    let idx = min(spectrum.bands.count - 1, i * spectrum.bands.count / max(bars, 1) + 1)
-                    let v = playing ? CGFloat(max(0.12, spectrum.bands[max(idx, 0)])) : 0.15
-                    Pill()
-                        .fill(LinearGradient(colors: [Dawn.tangerine, .orange], startPoint: .bottom, endPoint: .top))
-                        .frame(width: 3, height: max(3, maxHeight * v))
-                }
-            }
-            .frame(height: maxHeight)
-            .animation(.linear(duration: 0.05), value: spectrum.bands)
+        if ConfigStore.pretend {
+            HStack(spacing: 2.5) { ForEach(0..<bars, id: \.self) { i in
+                Pill().fill(LinearGradient(colors: [Dawn.tangerine, .orange], startPoint: .bottom, endPoint: .top)).frame(width: 3, height: max(3, maxHeight * (playing ? VisualizerBars.V.wave(i, 2.6) : 0.15)))
+            } }.frame(height: maxHeight)
         } else {
-            simulated
+            VisualizerBars(playing: playing, bars: bars, high: maxHeight).frame(width: CGFloat(bars) * 5.5 - 2.5, height: maxHeight)
         }
     }
+}
+private struct VisualizerBars: NSViewRepresentable {
+    let playing: Bool, bars: Int, high: CGFloat
+    func makeNSView(context: Context) -> V { V() }
+    func updateNSView(_ v: V, context: Context) { v.set(playing, bars, high) }
 
-    private var simulated: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !playing)) { ctx in
-            let t = ctx.date.timeIntervalSinceReferenceDate
-            HStack(spacing: 2.5) {
-                ForEach(0..<bars, id: \.self) { i in
-                    let phase = Double(i) * 1.7
-                    let v = playing ? (0.25 + 0.75 * abs(sin(t * (3.1 + Double(i) * 0.9) + phase) * cos(t * 1.3 + phase * 0.5))) : 0.15
-                    Pill()
-                        .fill(LinearGradient(colors: [Dawn.tangerine, .orange], startPoint: .bottom, endPoint: .top))
-                        .frame(width: 3, height: max(3, maxHeight * v))
+    final class V: NSView {
+        private var layers: [CAGradientLayer] = [], bag = Set<AnyCancellable>(), playing = false, high: CGFloat = 0, real = false
+        override init(frame: NSRect) {
+            super.init(frame: frame); wantsLayer = true
+            AudioSpectrum.shared.$running.removeDuplicates().receive(on: RunLoop.main).sink { [weak self] r in self?.real = r; self?.go() }.store(in: &bag)
+            AudioSpectrum.shared.$bands.sink { [weak self] b in self?.show(b) }.store(in: &bag)
+        }
+        required init?(coder: NSCoder) { nil }
+        static func wave(_ i: Int, _ t: Double) -> CGFloat { let p = Double(i) * 1.7; return 0.25 + 0.75 * abs(sin(t * (3.1 + Double(i) * 0.9) + p) * cos(t * 1.3 + p * 0.5)) }
+
+        func set(_ p: Bool, _ n: Int, _ h: CGFloat) {
+            let same = p == playing && n == layers.count && h == high; playing = p; high = h
+            if n != layers.count {
+                layers.forEach { $0.removeFromSuperlayer() }
+                layers = (0..<n).map { i in
+                    let l = CAGradientLayer(); l.startPoint = CGPoint(x: 0.5, y: 0); l.endPoint = CGPoint(x: 0.5, y: 1); l.cornerRadius = 1.5; l.masksToBounds = true
+                    l.position = CGPoint(x: CGFloat(i) * 5.5 + 1.5, y: h / 2); l.bounds = CGRect(x: 0, y: 0, width: 3, height: 3); layer?.addSublayer(l); return l
                 }
             }
-            .frame(height: maxHeight)
+            let c = [NSColor(Dawn.tangerine).cgColor, NSColor.orange.cgColor]; for l in layers { l.colors = c }
+            if !same { go() }
         }
+        override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); go() }
+        /// Without the sound itself the bars follow a wave that repeats, which costs the app nothing.
+        private func go() {
+            for (i, l) in layers.enumerated() {
+                l.removeAnimation(forKey: "wave"); tall(l, 0.15)
+                guard playing, !real, window != nil else { continue }
+                let a = CAKeyframeAnimation(keyPath: "bounds.size.height"), n = 120
+                a.values = (0...n).map { max(3, high * Self.wave(i, Double($0) / 15)) }; a.duration = 8; a.autoreverses = true; a.repeatCount = .infinity; a.isRemovedOnCompletion = false
+                a.preferredFrameRateRange = CAFrameRateRange(minimum: 15, maximum: 30, preferred: 30); l.add(a, forKey: "wave")
+            }
+        }
+        private func show(_ b: [Float]) {
+            guard real, playing, !b.isEmpty else { return }
+            CATransaction.begin(); CATransaction.setAnimationDuration(0.06)
+            for (i, l) in layers.enumerated() { tall(l, max(0.12, CGFloat(b[min(b.count - 1, i * b.count / max(layers.count, 1) + 1)]))) }
+            CATransaction.commit()
+        }
+        private func tall(_ l: CALayer, _ v: CGFloat) { l.bounds.size.height = max(3, high * v) }
     }
 }
 
@@ -772,7 +826,7 @@ private struct OpenNotchView: View {
                 if store.config.network.speedInNotch { NetSpeedLabel() }
                 else if let a = HingeController.shared.currentAngle {
                     Label("\(Int(a))°", systemImage: "laptopcomputer").font(.system(size: 11, weight: .medium, design: .rounded))
-                        .foregroundStyle(.white.faint(0.6)).labelStyle(.titleAndIcon)
+                        .foregroundStyle(.lit.faint(0.6)).labelStyle(.titleAndIcon)
                 }
             }
             Text("\(ports.battery.percent)%").font(.system(size: 11, weight: .semibold, design: .rounded)).monospacedDigit()
@@ -781,42 +835,86 @@ private struct OpenNotchView: View {
         .fixedSize()
     }
 
-    var body: some View {
-        VStack(spacing: 10) {
-            // Header row sits beside the physical notch.
-            Wings(notch: model.notchSize, wing: max((model.visualSize.width - model.notchSize.width) / 2, 100)) {
-                HStack(spacing: 4) {
-                    ForEach(store.config.notch.pages) { t in
-                        Button { model.go(to: t.id) } label: {
-                            Image(systemName: t.symbol)
-                                .font(.system(size: 12, weight: .semibold))
-                                .frame(width: store.config.notch.pages.count > 4 ? 25 : 30, height: 22)
-                                .background {
-                                    if model.page.id == t.id {
-                                        Pill().fill(Color.white.opacity(0.16)).matchedGeometryEffect(id: "tab", in: ns)
-                                    }
-                                }
-                                .contentShape(Pill())
-                        }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(model.page.id == t.id ? .white : .white.opacity(0.5))
-                    }
-                    Spacer()
-                }
-                .padding(.leading, 6)
-            } right: {
-                // what doesn't fit beside the tabs is left out, not squeezed
-                ViewThatFits(in: .horizontal) { status(extras: true); status(extras: false) }
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                .padding(.trailing, 8)
-            }
+    private var look: NotchConfig { store.config.notch }
 
-            NotchPageView(page: model.page, ns: ns, targeted: model.dropTargeted)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .id(model.page.id)
-                .transition(.push(from: model.forward ? .trailing : .leading))
-            .padding(.horizontal, 18)
-            .padding(.bottom, 16)
+    private var tabs: some View {
+        HStack(spacing: 4) {
+            ForEach(look.pages) { t in
+                Button { model.go(to: t.id) } label: {
+                    Image(systemName: t.symbol)
+                        .font(.system(size: 12, weight: .semibold))
+                        .frame(width: look.pages.count > 4 ? 25 : 30, height: 22)
+                        .background {
+                            if model.page.id == t.id {
+                                Pill().fill(Color.lit.opacity(0.16)).matchedGeometryEffect(id: "tab", in: ns)
+                            }
+                        }
+                        .contentShape(Pill())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(model.page.id == t.id ? .lit : .lit.opacity(0.5))
+            }
+        }
+    }
+    /// what doesn't fit beside the tabs is left out, not squeezed
+    private var facts: some View { ViewThatFits(in: .horizontal) { status(extras: true); status(extras: false) } }
+
+    private var header: some View {
+        let seat = model.frame.seat, side: CGFloat = look.form == .island ? 14 : 6
+        return Wings(notch: seat, wing: max((model.visualSize.width - seat.width) / 2, 100)) {
+            HStack { tabs; Spacer(minLength: 0) }.padding(.leading, side)
+        } right: {
+            facts.frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, side + 2)
+        }
+    }
+
+    private var page: some View {
+        NotchPageView(page: model.page, ns: ns, targeted: model.dropTargeted, boxes: look.form.split ? look.finish : nil)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .id(model.page.id)
+    }
+
+    var body: some View {
+        switch look.form {
+        case .notch, .island, .drawer:
+            VStack(spacing: 10) {
+                header // beside the physical notch
+                page.transition(.push(from: model.forward ? .trailing : .leading))
+                    .padding(.horizontal, 18).padding(.bottom, 16)
+            }
+            .padding(.top, look.form == .island ? 6 : 0)
+        case .boxes:
+            VStack(spacing: 8) {
+                HStack {
+                    tabs.padding(.horizontal, 5).frame(height: 32).notchPiece(16, look.finish)
+                    Spacer(minLength: 8)
+                    facts.padding(.horizontal, 12).frame(height: 32).notchPiece(16, look.finish)
+                }
+                page.transition(.opacity.combined(with: .scale(scale: 0.96)))
+            }
+        case .drops:
+            VStack(spacing: 8) {
+                header.background { NotchSkin(shape: NotchShape(topRadius: 9, bottomRadius: 14), finish: look.finish).padding(.horizontal, -9) }
+                page.transition(.opacity.combined(with: .offset(y: -14)))
+            }
+        case .bubbles:
+            VStack(spacing: 10) {
+                page.transition(.opacity.combined(with: .scale(scale: 0.96))).padding(18).notchPiece(30, look.finish)
+                HStack(spacing: 8) {
+                    ForEach(look.pages) { t in
+                        let on = model.page.id == t.id
+                        Button { model.go(to: t.id) } label: {
+                            Image(systemName: t.symbol).font(.system(size: 14, weight: .bold)).foregroundStyle(on ? Dawn.mark : .lit)
+                                .frame(width: NotchFrame.bubble, height: NotchFrame.bubble)
+                                .background { Circle().fill(on ? Dawn.tangerine : .clear) }
+                                .background { NotchSkin(shape: Circle(), finish: look.finish) }
+                                .contentShape(Circle())
+                        }
+                        .buttonStyle(PressableButtonStyle())
+                    }
+                    status(extras: false).padding(.horizontal, 13).frame(height: NotchFrame.bubble).notchPiece(NotchFrame.bubble / 2, look.finish)
+                }
+            }
         }
     }
 }
@@ -833,18 +931,20 @@ struct PressableButtonStyle: ButtonStyle {
 struct MusicBlock: View {
     let ns: Namespace.ID
     var tight = false
+    /// The cover travels from the closed notch; not when it would leave its box on the way.
+    var flies = true
     @ObservedObject private var player = NowPlaying.shared
     var body: some View {
             HStack(spacing: 14) {
                 Artwork(image: player.artwork, size: tight ? 62 : 96, radius: tight ? 12 : 16)
-                    .matchedGeometryEffect(id: "art", in: ns)
+                    .matchedGeometryEffect(id: flies ? "art" : "art in its box", in: ns)
                     .shadow(color: .black.opacity(0.5), radius: 8, y: 4)
                     .scaleEffect(player.isPlaying ? 1 : 0.92)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(player.hasTrack ? player.title : "Nothing playing")
                         .font(.system(size: 15, weight: .semibold, design: .rounded)).lineLimit(1)
                     Text(player.hasTrack ? player.artist : "Play something in Music or Spotify")
-                        .font(.system(size: 12, design: .rounded)).foregroundStyle(.white.faint(0.6)).lineLimit(1)
+                        .font(.system(size: 12, design: .rounded)).foregroundStyle(.lit.faint(0.6)).lineLimit(1)
                     Scrubber()
                     HStack(spacing: tight ? 14 : 22) {
                         Button { player.previous() } label: { Image(systemName: "backward.fill") }
@@ -875,8 +975,8 @@ private struct Scrubber: View {
             VStack(spacing: 3) {
                 GeometryReader { g in
                     ZStack(alignment: .leading) {
-                        Pill().fill(Color.white.opacity(0.18))
-                        Pill().fill(Color.white).frame(width: max(0, g.size.width * frac))
+                        Pill().fill(Color.lit.opacity(0.18))
+                        Pill().fill(Color.lit).frame(width: max(0, g.size.width * frac))
                     }
                     .frame(height: dragValue == nil ? 4 : 7)
                     .frame(maxHeight: .infinity)
@@ -890,7 +990,7 @@ private struct Scrubber: View {
                 HStack {
                     Text(FocusTimer.format(pos)); Spacer(); Text("-" + FocusTimer.format(max(0, player.duration - pos)))
                 }
-                .font(.system(size: 9.5, weight: .medium, design: .rounded)).monospacedDigit().foregroundStyle(.white.faint(0.5))
+                .font(.system(size: 9.5, weight: .medium, design: .rounded)).monospacedDigit().foregroundStyle(.lit.faint(0.5))
             }
         }
         .opacity(player.hasTrack ? 1 : 0.35)
@@ -905,11 +1005,11 @@ struct CalendarPanel: View {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(Date(), format: .dateTime.weekday(.abbreviated)).font(.system(size: 12, weight: .semibold)).foregroundStyle(.red)
                 Text(Date(), format: .dateTime.day()).font(.system(size: 22, weight: .bold, design: .rounded))
-                Text(Date(), format: .dateTime.month(.abbreviated)).font(.system(size: 12)).foregroundStyle(.white.faint(0.6))
+                Text(Date(), format: .dateTime.month(.abbreviated)).font(.system(size: 12)).foregroundStyle(.lit.faint(0.6))
             }
             if calendar.status == .fullAccess || calendar.status == .authorized {
                 if calendar.events.isEmpty {
-                    Text("No upcoming events").font(.system(size: 11.5)).foregroundStyle(.white.faint(0.5))
+                    Text("No upcoming events").font(.system(size: 11.5)).foregroundStyle(.lit.faint(0.5))
                 }
                 ForEach(calendar.events, id: \.eventIdentifier) { e in
                     HStack(spacing: 6) {
@@ -917,7 +1017,7 @@ struct CalendarPanel: View {
                         VStack(alignment: .leading, spacing: 0) {
                             Text(e.title ?? "Event").font(.system(size: 11.5, weight: .medium)).lineLimit(1)
                             Text(e.isAllDay ? "All day" : e.startDate.formatted(date: Calendar.current.isDateInToday(e.startDate) ? .omitted : .abbreviated, time: .shortened))
-                                .font(.system(size: 10)).foregroundStyle(.white.faint(0.5))
+                                .font(.system(size: 10)).foregroundStyle(.lit.faint(0.5))
                         }
                     }
                 }
@@ -941,12 +1041,12 @@ struct ShelfTab: View {
         if shelf.items.isEmpty {
             RoundedRectangle(cornerRadius: corner(18), style: .continuous)
                 .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
-                .foregroundStyle(targeted ? Dawn.tangerine : .white.opacity(0.25))
+                .foregroundStyle(targeted ? Dawn.tangerine : .lit.opacity(0.25))
                 .background(RoundedRectangle(cornerRadius: corner(18)).fill(targeted ? Dawn.tangerine.opacity(0.12) : .clear))
                 .overlay(VStack(spacing: 6) {
                     Image(systemName: "tray.and.arrow.down.fill").font(.system(size: 24)).symbolEffect(.bounce, value: targeted)
                     Text("Drop files here to keep them handy").font(.system(size: 12, weight: .medium))
-                }.foregroundStyle(.white.faint(0.7)))
+                }.foregroundStyle(.lit.faint(0.7)))
                 .scaleEffect(targeted ? 1.02 : 1)
                 .animation(.spring(response: 0.3, dampingFraction: 0.6), value: targeted)
         } else {
@@ -959,7 +1059,7 @@ struct ShelfTab: View {
                                 Text(url.lastPathComponent).font(.system(size: 10)).lineLimit(2).multilineTextAlignment(.center).frame(width: 76)
                             }
                             .padding(6)
-                            .background(RoundedRectangle(cornerRadius: corner(12)).fill(Color.white.opacity(0.06)))
+                            .background(RoundedRectangle(cornerRadius: corner(12)).fill(Color.lit.opacity(0.06)))
                             .onDrag { NSItemProvider(contentsOf: url) ?? NSItemProvider() }
                             .onTapGesture(count: 2) { NSWorkspace.shared.open(url) }
                             .contextMenu {
@@ -992,7 +1092,7 @@ struct MirrorTab: View {
     var body: some View {
         Group {
             if ConfigStore.pretend {
-                RoundedRectangle(cornerRadius: corner(18), style: .continuous).fill(.white.opacity(0.08)).overlay(Image(systemName: "person.crop.circle.fill").font(.system(size: 44)).foregroundStyle(.white.opacity(0.35)))
+                RoundedRectangle(cornerRadius: corner(18), style: .continuous).fill(.lit.opacity(0.08)).overlay(Image(systemName: "person.crop.circle.fill").font(.system(size: 44)).foregroundStyle(.lit.opacity(0.35)))
             } else if camera.denied {
                 VStack(spacing: 6) {
                     Image(systemName: "video.slash.fill").font(.system(size: 22))
@@ -1004,13 +1104,13 @@ struct MirrorTab: View {
             } else if !camera.wanted {
                 Button { camera.wanted = true } label: {
                     VStack(spacing: 7) { Image(systemName: "camera.fill").font(.system(size: 22)); Text("Show me").font(.system(size: 12, weight: .semibold)) }
-                        .foregroundStyle(.white.faint(0.7)).frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(RoundedRectangle(cornerRadius: corner(18), style: .continuous).fill(.white.opacity(0.08))).contentShape(Rectangle())
+                        .foregroundStyle(.lit.faint(0.7)).frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(RoundedRectangle(cornerRadius: corner(18), style: .continuous).fill(.lit.opacity(0.08))).contentShape(Rectangle())
                 }.buttonStyle(.plain)
             } else {
                 CameraPreview(session: camera.session)
                     .clipShape(RoundedRectangle(cornerRadius: corner(18), style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: corner(18), style: .continuous).strokeBorder(Color.white.opacity(0.1)))
+                    .overlay(RoundedRectangle(cornerRadius: corner(18), style: .continuous).strokeBorder(Color.lit.opacity(0.1)))
             }
         }
         .onAppear { if !ConfigStore.pretend, camera.wanted { camera.start() } }
@@ -1024,7 +1124,7 @@ struct TimerBlock: View {
     var body: some View {
             VStack(spacing: 8) {
                 ZStack {
-                    Circle().stroke(Color.white.opacity(0.12), lineWidth: 6)
+                    Circle().stroke(Color.lit.opacity(0.12), lineWidth: 6)
                     Circle().trim(from: 0, to: timer.running ? 1 - timer.progress : 0)
                         .stroke(Dawn.tangerine, style: StrokeStyle(lineWidth: 6, lineCap: .round))
                         .rotationEffect(.degrees(-90))
@@ -1041,7 +1141,7 @@ struct TimerBlock: View {
                             .buttonStyle(.plain)
                             .font(.system(size: 10.5, weight: .semibold, design: .rounded))
                             .padding(.horizontal, 6).padding(.vertical, 3)
-                            .background(Pill().fill(Color.white.opacity(0.1)))
+                            .background(Pill().fill(Color.lit.opacity(0.1)))
                     }
                 }
             }
@@ -1067,17 +1167,17 @@ struct StatsBlock: View {
 
     private func statRow(_ icon: String, _ label: String, _ value: String, _ frac: Double) -> some View {
         GridRow {
-            Image(systemName: icon).foregroundStyle(.white.faint(0.6)).frame(width: 16)
+            Image(systemName: icon).foregroundStyle(.lit.faint(0.6)).frame(width: 16)
             VStack(alignment: .leading, spacing: 3) {
                 HStack {
-                    Text(label).foregroundStyle(.white.faint(0.6))
+                    Text(label).foregroundStyle(.lit.faint(0.6))
                     Spacer()
                     Text(value).monospacedDigit().contentTransition(.numericText())
                 }
                 .font(.system(size: 11, weight: .medium, design: .rounded))
                 GeometryReader { g in
                     ZStack(alignment: .leading) {
-                        Pill().fill(Color.white.opacity(0.1))
+                        Pill().fill(Color.lit.opacity(0.1))
                         Pill().fill(Dawn.tangerine).frame(width: g.size.width * min(max(frac, 0), 1))
                     }
                 }
@@ -1107,7 +1207,7 @@ struct ToolsBlock: View {
                 .font(.system(size: 11.5, weight: .medium))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 10).padding(.vertical, 6)
-                .background(Pill().fill(Color.white.opacity(0.08)))
+                .background(Pill().fill(Color.lit.opacity(0.08)))
         }
         .buttonStyle(PressableButtonStyle())
     }
@@ -1126,7 +1226,7 @@ struct NetSpeedLabel: View {
         .lineLimit(1)
         .fixedSize()
         .font(.system(size: 10, weight: .medium, design: .rounded))
-        .foregroundStyle(.white.faint(0.7))
+        .foregroundStyle(.lit.faint(0.7))
         .onAppear { net.retain() }
         .onDisappear { net.release() }
     }

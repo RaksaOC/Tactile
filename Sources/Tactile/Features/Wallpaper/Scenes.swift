@@ -4,7 +4,7 @@ import Foundation
 enum WallScene: String, Codable, CaseIterable, Identifiable {
     case dawn, silk, pond, lava, orb, aurora, hours, tide, grass, fireflies
     case eyes, tiles, needles, bubbles, party, stars, hills, halftone, rain, pulse
-    case picture, video
+    case picture, video, desk
     var id: String { rawValue }
 
     var label: String {
@@ -13,6 +13,7 @@ enum WallScene: String, Codable, CaseIterable, Identifiable {
         case .hills: return "Contours"
         case .picture: return "Your picture"
         case .video: return "Your video"
+        case .desk: return "Your desk"
         default: return rawValue.capitalized
         }
     }
@@ -41,10 +42,11 @@ enum WallScene: String, Codable, CaseIterable, Identifiable {
         case .pulse: return "Beats faster when the Mac works harder"
         case .picture: return "Moves with the pointer. Click to ripple it"
         case .video: return "Any film, on a loop, without sound"
+        case .desk: return "Your Mac and everything around it, in 3D"
         }
     }
-    var isDrawn: Bool { self != .video }
-    static let drawn = allCases.filter { $0 != .video && $0 != .picture }
+    var isDrawn: Bool { self != .video && self != .desk }
+    static let drawn = allCases.filter { $0.isDrawn && $0 != .picture }
 
     /// `u` as the shaders see it: every row is four numbers.
     ///  0 size.x size.y time drawnScale · 1 pointer.xy speed.xy · 2 follow load hour dim · 3 awake pictureAspect 0 0

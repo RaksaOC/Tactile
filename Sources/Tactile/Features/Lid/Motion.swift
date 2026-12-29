@@ -67,8 +67,10 @@ final class MotionHub: ObservableObject {
     }
 
     /// Live views call these so the sensors only run while someone is looking.
-    func retainUI() { uiUsers += 1; updateSubscriptions() }
-    func releaseUI() { uiUsers = max(0, uiUsers - 1); updateSubscriptions() }
+    /// `calm`: for a small card, which needs far fewer pictures a second than a whole page about motion.
+    func retainUI(calm: Bool = false) { uiUsers += 1; if !calm { lively += 1 }; updateSubscriptions() }
+    func releaseUI(calm: Bool = false) { uiUsers = max(0, uiUsers - 1); if !calm { lively = max(0, lively - 1) }; updateSubscriptions() }
+    private var lively = 0, beats = 1
 
     private var backgroundNeeded: Bool { config.enabled && (config.lapToast || config.carryLock) }
 
@@ -91,8 +93,9 @@ final class MotionHub: ObservableObject {
                 let r = (x * x + y * y + z * z).squareRoot()
                 self.lock.lock(); self.gyroPeak = max(self.gyroPeak, r); self.lock.unlock()
             }
-            if uiTimer == nil {
-                let t = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] _ in self?.publishUI() }
+            let want = lively > 0 ? 1 : 4
+            if uiTimer == nil || want != beats {
+                beats = want; uiTimer?.invalidate(); let t = Timer(timeInterval: Double(want) / 30, repeats: true) { [weak self] _ in self?.publishUI() }
                 RunLoop.main.add(t, forMode: .common)
                 uiTimer = t
             }
@@ -137,8 +140,8 @@ final class MotionHub: ObservableObject {
         peak = 0; gyroPeak = 0
         lock.unlock()
         var s = seismo
-        s.removeFirst()
-        s.append(p * 1000)
+        s.removeFirst(beats)
+        s.append(contentsOf: repeatElement(p * 1000, count: beats))
         seismo = s
         rotation = gp
         vibration = pw.squareRoot() * 1000

@@ -538,6 +538,9 @@ final class DiskMonitor: ObservableObject {
             last[bsd] = (r, w, now)
             out.append(d)
         }
+        // macOS lists the built-in drive once for every hidden part of it
+        let inside = out.filter { !$0.external && $0.name == "Internal SSD" }
+        if var one = inside.first, inside.count > 1 { one.read = inside.reduce(0) { $0 + $1.read }; one.write = inside.reduce(0) { $0 + $1.write }; out = [one] + out.filter { $0.external || $0.name != "Internal SSD" } }
         let rd = out.contains { $0.read > 4096 }, wr = out.contains { $0.write > 4096 }
         if rd != reading { reading = rd }
         if wr != writing { writing = wr }

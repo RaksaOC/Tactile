@@ -29,6 +29,10 @@ final class MultitouchMonitor {
     var onGestureFrame: (([PadTouch]) -> Void)?
     var gestureListening = false
     var builtInOnly = false
+    /// Any number of other listeners, by name.
+    private var extra: [String: ([PadTouch]) -> Void] = [:]
+    private var extraListening = false
+    func listen(_ name: String, _ f: (([PadTouch]) -> Void)?) { extra[name] = f; extraListening = !extra.isEmpty }
     private(set) var deviceCount: Int32 = 0
     private(set) var aspect: CGFloat = 1.6
 
@@ -45,7 +49,7 @@ final class MultitouchMonitor {
     func stop() { hp_mt_stop() }
 
     private func receive(_ ptr: UnsafePointer<HPTouch>?, _ count: Int32, _ device: Int32, _ builtIn: Bool) {
-        guard listening || labListening || gestureListening, !(builtInOnly && !builtIn) else { return }
+        guard listening || labListening || gestureListening || extraListening, !(builtInOnly && !builtIn) else { return }
         var out: [PadTouch] = []
         if let ptr, count > 0 {
             out.reserveCapacity(Int(count))
@@ -68,6 +72,7 @@ final class MultitouchMonitor {
         if listening { onFrame?(all) }
         if labListening { onLabFrame?(all) }
         if gestureListening { onGestureFrame?(all) }
+        if extraListening { extra.values.forEach { $0(all) } }
     }
 
     func resetFrames() { perDevice.removeAll() }

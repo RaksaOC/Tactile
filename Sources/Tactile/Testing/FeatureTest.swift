@@ -1,3 +1,6 @@
+import SwiftUI
+import SceneKit
+import SwiftUI
 import AppKit
 import CoreAudio
 import CSound
@@ -10,7 +13,12 @@ enum FeatureTest {
 
     static func run() -> Int32 {
         _ = NSApplication.shared
-        sums(); search(); keys(); switching(); charging(); lowBattery(); pages(); board(); chargeLoop(); sound(); StyleTest.run { check($0, $1, $2) }
+        // `--desk-only`: the arranged desk by itself, to run beside the rest
+        let a = CommandLine.arguments, only = a.contains("--desk-only"); if a.contains("--desk-live") { return DeskLive.run() }
+        if only || !a.contains("--new") && !a.contains("--old") { ownDesk() }; if only { print("\(passed) passed, \(failed) failed"); return failed == 0 ? 0 : 1 }
+        if a.contains("--moments-only") || a.contains("--moments-sheet") { moments(); print("\(passed) passed, \(failed) failed"); return failed == 0 ? 0 : 1 }
+        if !CommandLine.arguments.contains("--new") { sums(); search(); keys(); switching(); charging(); lowBattery(); pages(); settings(); flowing(); garage(); places(); board(); chargeLoop(); sound(); StyleTest.run { check($0, $1, $2) } }
+        if !CommandLine.arguments.contains("--old") { ExtrasTest.run { check($0, $1, $2) } }
         print("\(passed) passed, \(failed) failed")
         return failed == 0 ? 0 : 1
     }
@@ -201,9 +209,286 @@ enum FeatureTest {
 
     private static func pages() {
         func top(_ q: String) -> Page? { PageSearch.find(q).first?.page }
-        for (q, want) in [("low battery", .charge), ("charging", .charge), ("battery", .charge), ("heart", .charge), ("notch", .notch), ("ram", .stats), ("cpu", .stats), ("airpods", .bluetooth), ("wifi", .network), ("wi-fi", .network), ("EQUAL", .mixer), ("fan", .fans), ("dark", .look), ("login", .general), ("alarm", .motion), ("clip", .clipboard), ("snap", .windows), ("keep awake", .awake), ("theme", .look), ("reverse scroll", .mouse), ("usb", .ports)] as [(String, Page)] { check("page: \(q)", top(q) == want, PageSearch.find(q)) }
+        for (q, want) in [("low battery", .charge), ("charging", .charge), ("battery", .charge), ("breaking heart", .charge), ("heartb", .body), ("notch", .notch), ("ram", .stats), ("cpu", .stats), ("airpods", .bluetooth), ("wifi", .network), ("wi-fi", .network), ("EQUAL", .mixer), ("fan", .fans), ("dark", .look), ("login", .general), ("alarm", .guardian), ("posture", .timer), ("overheat", .heat), ("customize the dashboard", .overview), ("3d", .overview), ("clip", .clipboard), ("snap", .windows), ("keep awake", .awake), ("theme", .look), ("reverse scroll", .mouse), ("usb", .ports)] as [(String, Page)] { check("page: \(q)", top(q) == want, PageSearch.find(q)) }
         check("page: nothing", PageSearch.find("  ").isEmpty && PageSearch.find("qqzz").isEmpty); check("page: the setting is named", PageSearch.find("airpods").first?.setting == "AirPods"); check("page: once each", PageSearch.find("light").count == Set(PageSearch.find("light").map(\.page)).count)
         check("page: every page can be found", Page.allCases.allSatisfy { p in !p.settings.isEmpty && PageSearch.find(p.title).contains { $0.page == p } })
+    }
+
+    /// Every switch, slider and section by its name, and what people really type.
+    private static func settings() {
+        let all = SettingIndex.all
+        check("setting: plenty of them", all.filter { $0.kind == .control }.count > 400 && all.filter { $0.kind == .section }.count > 90, all.count)
+        let lines = SettingIndex.written.split(separator: "\n"); check("setting: every line is read", lines.allSatisfy { let c = $0.split(separator: "\t", omittingEmptySubsequences: false); return c.count == 4 && Page(rawValue: String(c[0])) != nil && Setting.Kind(rawValue: String(c[1])) != nil })
+        let lost = all.filter { s in s.kind != .note && !PageSearch.find(s.name).contains { h in h.page == s.page && h.items.contains { SettingIndex.tidy($0.name) == SettingIndex.tidy(s.name) } } }
+        check("setting: each is found by its own name", lost.isEmpty, lost.map { "\($0.page.rawValue): \($0.name)" }.prefix(12))
+        for f in FeatureBoard.all { check("setting: switch \(f.id) is there", all.contains { $0.feature?.id == f.id }) }
+        for (q, page, name) in [("hover delay", .notch, "Hover delay"), ("notch hover", .notch, "hover"), ("notch speed", .notch, "Animation speed"), ("eject lid", .disks, "close the lid"), ("hot battery", .charge, "hot"), ("battery sound", .charge, "Sound"), ("key lights", .keyboard, "light"), ("walk away", .guardian, "walk away"), ("corners", .look, "Corners"),
+                                ("one colour", .look, "One colour for every tool"), ("charge limit", .charge, "Charge limit"), ("heartbeat trackpad", .charge, "heartbeat"), ("animtion speed", .notch, "Animation speed"), ("colour", .look, "Colour"), ("color", .look, "Colour"), ("tilt sensitivity", .motion, "Tilt sensitivity"), ("metronome tempo", .timer, "Tempo")] as [(String, Page, String)] {
+            let h = PageSearch.find(q), at = h.prefix(3).first { $0.page == page }
+            check("setting: \(q)", at?.items.prefix(4).contains { $0.name.localizedCaseInsensitiveContains(name) } == true, h.prefix(3).map { "\($0.page.rawValue): \($0.items.prefix(3).map(\.name))" })
+        }
+        check("setting: nonsense finds nothing", ["qqzz", "xkcdvv", "zzz battery"].allSatisfy { PageSearch.find($0).allSatisfy(\.items.isEmpty) })
+        check("setting: one letter off", SettingIndex.near("batery", "battery") && SettingIndex.near("chrage", "charge") && SettingIndex.near("animtion", "animation") && !SettingIndex.near("mouse", "house") && !SettingIndex.near("stats", "scale"))
+        let t = CACurrentMediaTime(); for q in ["b", "ba", "battery", "key lights", "notch animation speed"] { _ = PageSearch.find(q) }; let ms = (CACurrentMediaTime() - t) * 200
+        check("setting: fast enough to type", ms < 60, "\(Int(ms)) ms a search")
+    }
+
+    /// A half that is asked for again goes on to the next screen.
+    private static func flowing() {
+        check("flow: on from the start", WindowsConfig().flow)
+        let two = [CGRect(x: 0, y: 0, width: 1920, height: 1080), CGRect(x: 1920, y: -100, width: 1440, height: 2560)], up = [CGRect(x: 0, y: 0, width: 1728, height: 1117), CGRect(x: -100, y: -1080, width: 1920, height: 1080)]
+        func at(_ a: WinAction, _ i: Int, _ s: [CGRect]) -> String { WindowManager.onward(a, from: i, s).map { "\($0.screen) \($0.half.rawValue)" } ?? "-" }
+        check("flow: right goes to the left half next door", at(.rightHalf, 0, two) == "1 leftHalf", at(.rightHalf, 0, two)); check("flow: left goes back", at(.leftHalf, 1, two) == "0 rightHalf", at(.leftHalf, 1, two))
+        check("flow: around the end", at(.rightHalf, 1, two) == "0 leftHalf" && at(.leftHalf, 0, two) == "1 rightHalf"); check("flow: one screen stays", at(.rightHalf, 0, [two[0]]) == "-")
+        check("flow: up to the screen above", at(.topHalf, 0, up) == "1 bottomHalf" && at(.bottomHalf, 1, up) == "0 topHalf"); check("flow: nothing above", at(.topHalf, 1, up) == "-" && at(.topHalf, 0, two) == "-", at(.topHalf, 0, two))
+        check("flow: stacked screens still go sideways", at(.rightHalf, 0, up) == "1 leftHalf"); check("flow: quarters stay", at(.topLeft, 0, two) == "-")
+    }
+
+    /// Every setting there is has something to show, and it looks different when the setting is.
+    private static func moments() {
+        MainActor.assumeIsolated {
+            var c = Config(); for p in Place.allCases { p.main?.set(&c, true) }
+            c.launcher.snippets = [Snippet(keyword: "hi", text: "Hello")]; c.fun.weather = true; c.camera.gestures = true; c.face.distance = true; c.slap.enabled = true; c.keyboard.showKeys = true; c.voice.dictation = true; c.voice.changer = true; c.audio.micEnabled = true; c.tools.dockPreviews = true; c.monitors.keys = true; c.light.autoDark = true; c.motion.lidDial = true; c.camera.presence = true; c.ambience.on = true; c.wallpaper.colours = .own; c.fingers.squeeze = true; c.menuBar.stats = [.cpu, .memory]; c.monitors.bright = true; c.fans.mode = .steady; c.ring.shape = .circle
+            @MainActor func shot(_ p: String, _ act: MacMoment.Act, _ c: Config, _ old: Config, _ at: Double = 1.7) -> Data? {
+                var d: MacDemo; if case .own(let q) = act { d = MacDemo(place: q, c: c, t: 1.7, live: MacLive()) } else { d = MacDemo(place: .mac, c: c, t: 1.7, live: MacLive()); d.moment = MacMoment(path: p, old: old, began: 0, until: 9, off: MacMoment.off(p, c)); d.since = at }
+                let r = ImageRenderer(content: d); r.scale = 0.3; return r.cgImage?.dataProvider?.data as Data?
+            }
+            let pool: [String] = NotchForm.allCases.map(\.rawValue) + NotchFinish.allCases.map(\.rawValue) + NotchPlace.allCases.map(\.rawValue) + NotchGlance.allCases.map(\.rawValue) + WheelMode.allCases.map(\.rawValue) + ScrollModifierAction.allCases.map(\.rawValue) + PointerMode.allCases.map(\.rawValue) + HapticPattern.allCases.map(\.rawValue) + HapticTexture.allCases.map(\.rawValue) + EdgeFunction.allCases.map(\.rawValue) + TriggerKey.allCases.map(\.rawValue) + KeySoundPack.allCases.map(\.rawValue) + KeyLightStyle.allCases.map(\.rawValue) + KeycapLook.allCases.map(\.rawValue) + VoiceEffect.allCases.map(\.rawValue) + SkyKind.allCases.map(\.rawValue) + WallScene.allCases.map(\.rawValue) + WallColours.allCases.map(\.rawValue) + WallDetail.allCases.map(\.rawValue) + RingShape.allCases.map(\.rawValue) + RingTone.allCases.map(\.rawValue) + RingMotion.allCases.map(\.rawValue) + SwitchKey.allCases.map(\.rawValue) + SwitchPlace.allCases.map(\.rawValue) + LaunchHotKey.allCases.map(\.rawValue) + ClipHotKey.allCases.map(\.rawValue) + LowBatteryLook.allCases.map(\.rawValue) + FanMode.allCases.map(\.rawValue) + BoothFilter.allCases.map(\.rawValue) + PointerClick.allCases.map(\.rawValue) + ColourFormat.allCases.map(\.rawValue) + AwayAction.allCases.map(\.rawValue) + SlapSensitivity.allCases.map(\.rawValue) + SoundPack.allCases.map(\.rawValue) + ClosedLidMode.allCases.map(\.rawValue) + NoDisplayAction.allCases.map(\.rawValue) + StatStyle.allCases.map(\.rawValue) + StatColour.allCases.map(\.rawValue) + HUDPosition.allCases.map(\.rawValue) + AliveStyle.allCases.map(\.rawValue) + AliveConfig.Strength.allCases.map(\.rawValue) + AliveConfig.Speed.allCases.map(\.rawValue) + ["#22AA88", "Hello there"]
+            let l = MacMoment.leaves(); var none: [String] = [], same: [String] = [], empty: [String] = []; check("moments: many settings", l.count > 250, l.count)
+            // `--moments-sheet DIR`: pictures to look at
+            if let i = CommandLine.arguments.firstIndex(of: "--moments-sheet") {
+                let dir = URL(fileURLWithPath: CommandLine.arguments[i + 1]); try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true); var old = c; old.keyboard.volume = 0.1; old.slap.volume = 0.1
+                for p in ["charge.low.look", "charge.limit", "charge.heatLimit", "charge.fullByMinute", "hinge.creak", "hinge.closeOpenAction", "keyboard.volume", "keyboard.pack", "keyboard.lightStyle", "keyboard.boardLook", "keyboard.holdQuit", "keyboard.forceLimit", "notch.hoverDelay", "notch.swipe", "notch.musicActivity", "gestures.swipeUp", "slap.double", "slap.sensitivity", "knock.codes", "launcher.hotKey", "launcher.links", "launcher.snippets", "windows.edgeSnap", "windows.snapLayouts", "windows.snapAssist", "windows.flow", "windows.shortcuts", "tools.greenButton", "light.darkLux", "wallpaper.saverClock", "prompter.speed", "fun.sky", "alive.style", "menuBar.hiderEnabled", "mouse.trackpadReverseVertical", "mouse.pointerSpeed", "hideCursor", "wallpaper.clicks", "camera.awayAction", "face.inkWidth", "power.history", "voice.language", "widgetLook", "audio.clapAction", "ring.motion", "body.drops", "fans.points", "look.corners"] {
+                    guard let act = MacMoment.act(p, c) else { continue }
+                    for (n, at) in [0.7, 1.9].enumerated() { var d = MacDemo(place: .mac, c: c, t: at, live: MacLive()); if case .own(let q) = act { d = MacDemo(place: q, c: c, t: at, live: MacLive()) } else { d.moment = MacMoment(path: p, old: old, began: 0, until: 9); d.since = at }
+                        let r = ImageRenderer(content: d); r.scale = 0.4; if let i = r.cgImage { try? NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("\(p)-\(n).png")) } }
+                }
+                return
+            }
+            let args = CommandLine.arguments, part = args.firstIndex(of: "--moments-only").flatMap { args.indices.contains($0 + 1) ? Int(args[$0 + 1]) : nil }
+            for (i, p) in l.enumerated() where !MacMoment.quiet(p) && (part == nil || i % 4 == part) {
+                var c = c; if p == "ring.second" { c.ring.tone = .two }; if p == "ring.colour" { c.ring.tone = .colour }; if p == "ring.corners" { c.ring.shape = .edge }
+                guard let act = MacMoment.act(p, c) else { none.append(p); continue }
+                let v = MacMoment.value(p, c); guard let a = shot(p, act, c, c) else { empty.append(p); continue }
+                var other: Config?
+                if let n = v as? NSNumber { other = CFGetTypeID(n) == CFBooleanGetTypeID() ? MacMoment.set(p, !n.boolValue, c) : MacMoment.set(p, n.doubleValue == 0 ? 3 : n.doubleValue > 1 && n.doubleValue.rounded() == n.doubleValue ? n.doubleValue + max(1, (n.doubleValue * 0.2).rounded()) : n.doubleValue * 0.6, c) }
+                else if v is String { other = pool.lazy.compactMap { MacMoment.set(p, $0, c) }.first { $0 != c } }
+                guard let other, let act2 = MacMoment.act(p, other) else { continue }
+                if other == c { continue }
+                if shot(p, act2, other, other) == a, ![2.72, 3.5].contains(where: { shot(p, act2, other, other, $0) != shot(p, act, c, c, $0) }), !p.hasPrefix("look.") { same.append(p) }
+            }
+            check("moments: every setting has something to show", none.isEmpty, none); check("moments: a picture of each", empty.isEmpty, empty); check("moments: it looks different when the setting is", same.isEmpty, "\(same.count) \(same)")
+            check("moments: the speed-ups of macOS too", Tweak.all.allSatisfy { t in var d = MacDemo(place: .mac, c: c, t: 1.7, live: MacLive()); d.moment = MacMoment(path: "tweak." + t.id, old: c, began: 0, until: 9, shows: MacMoment.tweak(t.id)); d.since = 1.7; let r = ImageRenderer(content: d); r.scale = 0.2; return r.cgImage != nil }, "")
+            var x = c; x.charge.low.look = .sleepy; check("moments: finds what changed", MacMoment.path(c, x) == "charge.low.look", MacMoment.path(c, x) ?? "nothing"); x = c; x.slap.enabled = false; x.slap.volume = 0.1; check("moments: the main switch only counts alone", MacMoment.path(c, x, besides: Place.slap.main) == "slap.volume", MacMoment.path(c, x, besides: Place.slap.main) ?? "nothing")
+        }
+    }
+
+    /// Fitting the Mac: every place has a view, a switch that exists and a screen that draws, on and off.
+    private static func garage() {
+        let all = MacSpot.around.flatMap(\.places)
+        check("garage: every place once", Set(all).count == all.count && MacSpot.around.count == MacSpot.allCases.count - 2, all.count); check("garage: each has a place to stand", all.allSatisfy { $0.view != nil }, all.filter { $0.view == nil })
+        check("garage: nothing is forgotten", Set(Place.features).subtracting(all).isEmpty, Set(Place.features).subtracting(all))
+        MainActor.assumeIsolated {
+            for on in [true, false] {
+                var c = Config(); for f in FeatureBoard.all { f.set(&c, on) }
+                for p in all { let r = ImageRenderer(content: MacDemo(place: p, c: c, t: 1.7, live: MacLive())); r.scale = 0.25; check("garage: \(p.rawValue) \(on ? "on" : "off")", r.cgImage != nil) }
+            }
+        }
+    }
+
+    /// With a window of its own, and only when there is a second screen.
+    static func flowTest() {
+        let s = NSScreen.screens; guard AXIsProcessTrusted(), s.count > 1 else { print("needs access and two screens", AXIsProcessTrusted(), s.count); exit(0) }
+        NSApplication.shared.setActivationPolicy(.accessory)
+        let w = NSWindow(contentRect: NSRect(x: s[0].frame.midX - 200, y: s[0].frame.midY - 150, width: 400, height: 300), styleMask: [.titled, .resizable], backing: .buffered, defer: false); w.title = "Tactile test"; w.orderFrontRegardless()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            let list: [AXUIElement] = AXWindow.copy(AXUIElementCreateApplication(getpid()), kAXWindowsAttribute) ?? []
+            guard let ax = list.first else { print("no window"); exit(1) }
+            let steps: [WinAction] = Array(repeating: .rightHalf, count: s.count * 2 + 1) + Array(repeating: .leftHalf, count: 3)
+            for a in steps { WindowManager.shared.perform(a, on: ax); let f = w.frame, i = s.firstIndex { $0.frame.contains(NSPoint(x: f.midX, y: f.midY)) } ?? -1; print(a.rawValue, "-> screen", i, i < 0 ? "" : f.midX < s[i].frame.midX ? "left half" : "right half", Int(f.width), "of", i < 0 ? 0 : Int(s[i].frame.width)) }
+            exit(0)
+        }
+        NSApplication.shared.run()
+    }
+
+    /// The arranged desk: what is remembered, every look, everything that can stand on it.
+    static func ownDesk() {
+        // what is written down can be read again, also by a version that knows less
+        var c = DeskConfig(); c.looks["keyboard:K"] = { var l = ThingLook(); l.board = .round; l.main = "#FF0000"; return l }(); c.places["mouse"] = DeskSpot(x: 40, z: 5, turn: 12); c.top = .oak; c.extras = [DeskExtra(.cat, x: 50), DeskExtra(.lava, x: -50)]; c.stickers = [MacSticker(.words, "hi")]
+        let j = try! JSONEncoder().encode(c); check("desk: remembered", (try? JSONDecoder().decode(DeskConfig.self, from: j)) == c)
+        var o = try! JSONSerialization.jsonObject(with: j) as! [String: Any]; o["extras"] = (o["extras"] as! [[String: Any]]) + [["kind": "spaceship", "x": 3]]; o["top"] = "marble"; o["looks"] = ["keyboard:K": ["board": "round", "shine": 4]]
+        let n = try? JSONDecoder().decode(DeskConfig.self, from: JSONSerialization.data(withJSONObject: o)); check("desk: from another version", n?.extras.count == 2 && n?.top == DeskTop.none && n?.looks["keyboard:K"]?.board == .round && n?.stickers.count == 1, n as Any)
+        // every device is noted once; hidden ones go, kept ones stay while they are away
+        var two = MacDesk.sample; two.displays.append({ var s = two.displays[1]; s.id = 77; return s }()); let notes = DeskBook.notes(two, at: Date()); check("desk: every device has its own name", Set(notes.map(\.id)).count == notes.count && notes.count == two.displays.count + two.gadgets.count + 4, notes.map(\.id))
+        let ids = Set(notes.map(\.id)), mouse = notes.first { $0.kind == .mouse }!, side = notes.first { $0.kind == .monitor && $0.display?.main == false }!, phone = notes.first { $0.gadget?.shape == .iphone }!
+        var h = DeskConfig(); h.hidden = [mouse.id, side.id, phone.id]; let a = DeskBook.dressed(two, h, notes, ids); check("desk: hidden things are not there", a.mouse == .none && a.displays.count == two.displays.count - 1 && !a.gadgets.contains { $0.shape == .iphone })
+        var k = DeskConfig(); k.kept = [mouse.id, side.id, phone.id]; let b = DeskBook.dressed(MacDesk(), k, notes, []); check("desk: kept things stay", b.mouse != .none && b.displays.count == 1 && b.gadgets.count == 1 && b.ids["mouse"] == mouse.id, b); check("desk: others do not", DeskBook.dressed(MacDesk(), DeskConfig(), notes, []).displays.isEmpty)
+        do { var d = MacDesk.sample; let full = DeskBook.notes(d, at: Date()); d.displays[2].name = "iPad"; let k = DeskBook.known(d, full); check("desk: one iPad, not two", k.displays[2].name == MacDesk.sample.displays[2].name && DeskBook.tidy(full + DeskBook.notes(d, at: Date()).filter { $0.name == "iPad" }).count == full.count) }
+        // every look can be built
+        var kind = MacKind(id: ""); kind.body = .pro14
+        func model(_ set: (inout MacDesk) -> Void) -> MacModel? { var d = MacDesk.sample; d.ids = ["keyboard": "k", "mouse": "m"]; for s in d.displays { d.ids["screen:\(s.id)"] = "s" }; set(&d); return MacModel(kind, desk: d) }
+        func size(_ m: MacModel?, _ k: String) -> SIMD3<Double> { m?.extent[k].map { $0.1 - $0.0 } ?? .zero }
+        for t in ThingLook.Board.allCases { let l = ThingLook.Layout.allCases[(ThingLook.Board.allCases.firstIndex(of: t) ?? 0) % ThingLook.Layout.allCases.count]
+            let m = model { $0.style.looks["k"] = { var q = ThingLook(); q.board = t; q.layout = l; q.glow = true; return q }() }, z = size(m, "keyboard"); check("desk: a \(t.rawValue) keyboard, \(l.rawValue)", z.x > 24 && z.x < 50 && z.z > 8 && z.z < 20 && z.y > 0.4 && z.y < 9, z) }
+        let wide = ThingLook.Layout.allCases.filter { $0 != .auto }.map { BoardPlan.of($0).size.width }; check("desk: small keyboards are smaller", wide == wide.sorted(by: >) && wide[0] > wide[4] * 1.4, wide)
+        for t in ThingLook.Mouse.allCases { let z = size(model { $0.style.looks["m"] = { var q = ThingLook(); q.mouse = t; return q }() }, "mouse"); check("desk: a \(t.rawValue) mouse", z.x > 4 && z.x < 13 && z.z > 7 && z.z < 16 && z.y > 1, z) }
+        for t in ThingLook.Stand.allCases { let m = model { $0.style.looks["s"] = { var q = ThingLook(); q.stand = t; q.curve = t == .foot ? 1 : 0; q.bar = true; return q }() }, z = size(m, "screen:\(MacDesk.sample.displays[0].id)"); check("desk: a monitor on its \(t.rawValue)", z.x > 55 && z.x < 80 && z.y > 34, z) }
+        // the nice things stand on the desk, not in it
+        for e in DeskExtra.Kind.allCases { let q = DeskExtra(e, x: 60, z: -10), m = model { $0.style.extras = [q] }, z = m?.extent[q.node]; check("desk: \(e.rawValue)", z.map { $0.0.y > (e == .cat ? -1.5 : -0.6) && $0.0.y < 0.6 && $0.1.y > 3 && $0.1.y < 60 && $0.1.x - $0.0.x > 4 } ?? false && m?.shows(q.node, nil, .desk) == true && NSImage(systemSymbolName: e.symbol, accessibilityDescription: nil) != nil, z as Any) }
+        for t in DeskTop.allCases where t != .none { let m = model { $0.style.top = t; $0.style.mat = DeskMat.allCases[(DeskTop.allCases.firstIndex(of: t) ?? 0) % 8 + 1] }; check("desk: top \(t.rawValue)", (m?.ground.childNodes.count ?? 0) >= 4 && m?.ground.childNodes.allSatisfy { $0.renderingOrder < -5 } == true) }
+        // six more find a place of their own
+        do { var all: [DeskExtra] = [], clash = false; for e in [DeskExtra.Kind.tower, .cat, .plant, .mug, .lamp, .duck] { let m = model { $0.style.extras = all }, s = m?.free(e.room) ?? DeskSpot(); clash = clash || all.contains { hypot($0.x - s.x, $0.z - s.z) < ($0.kind.room + e.room) * 0.8 }; all.append(DeskExtra(e, x: s.x, z: s.z)) }; check("desk: new things are not hidden behind the Mac", !all.contains { abs($0.x) < 15 && $0.z < 0 }, all.map { ($0.kind, $0.x, $0.z) }); check("desk: new things find a free place", !clash, all.map { ($0.kind, $0.x, $0.z) }) }
+        // where its owner puts it, it stays
+        do { let m = model { $0.style.places["mouse"] = DeskSpot(x: -44, z: 9, turn: 30) }; check("desk: put somewhere else", abs(Double(m?.movable["mouse"]?.position.x ?? 0) + 44) < 0.01 && m?.line.all.contains { $0.name == "mouse" } == false, m?.movable["mouse"]?.position as Any); check("desk: monitors move, the charger stays", m?.movable.keys.contains { $0.hasPrefix("screen") } == true && m?.movable.keys.contains { $0.contains("charger") } == false, m?.movable.keys as Any) }
+        for t in MacKind.Body.allCases { var k = MacKind(id: ""); k.body = t; var d = MacDesk(); d.style.stickers = [MacSticker(.art, "star.fill")]; let m = MacModel(k, desk: d); check("desk: stickers on \(t.rawValue)", m?.backNode?.geometry != nil && (m?.back.width ?? 0) > 9); m?.paste([]); check("desk: and off", m?.backNode?.geometry == nil) }
+        // the camera goes to what is being changed, and the wallpaper never rests
+        var d = MacDesk.sample; let cat = DeskExtra(.cat, x: 52, z: 6); d.style.extras = [cat]; d.style.top = .walnut
+        guard let s = MacStage(calm: false, desk: d) else { check("desk: a stage", false); return }
+        s.start(); s.show(.desk); for _ in 0..<300 { s.advance(1 / 60) }; let far = s.eye.position
+        s.focus(on: cat.node); for _ in 0..<300 { s.advance(1 / 60) }; let p = s.eye.position; check("desk: the camera goes to it", hypot(Double(p.x) - 52, Double(p.z) - 6) < 75 && p.y > 4 && abs(p.x - far.x) > 5, p)
+        s.focus(on: "lid"); for _ in 0..<300 { s.advance(1 / 60) }; check("desk: and behind the lid", s.eye.position.z < 0 && s.eye.position.y > 2, s.eye.position)
+        s.focus(on: nil); s.endless = true; for _ in 0..<1200 { s.advance(1 / 60) }; let was = s.eye.position; for _ in 0..<600 { s.advance(1 / 60) }; check("desk: the wallpaper goes on moving", abs(was.x - s.eye.position.x) + abs(was.z - s.eye.position.z) > 1, (was, s.eye.position))
+        // which names there are: only of what can be seen
+        do {
+            guard let o = MacStage(calm: false, desk: MacDesk()) else { return }; o.start(); func run() { for _ in 0..<400 { o.advance(1 / 60) } }
+            func seen() -> Set<MacSpot> { let e = SIMD3<Double>(o.eye.simdPosition); return Set(MacSpot.around.filter { let q = o.mac.pin($0); return !o.mac.hides(q.onLid ? o.onLid(q.at, 108) : q.at, e, 108, $0) }) }
+            run(); let front = seen(); o.drag(CGSize(width: 540, height: 0)); run(); let back = seen()
+            check("names: all from the front", front.isSuperset(of: [.keyboard, .screen, .trackpad, .notch, .whole]), front); check("names: from behind none of what is hidden", back.isDisjoint(with: [.keyboard, .screen, .trackpad, .notch]) && !back.isEmpty, back)
+        }
+        check("desk: the last of the scenes, and not a shader", WallScene.allCases.last == .desk && !WallScene.drawn.contains(.desk) && !WallScene.desk.isDrawn)
+        // a thing is taken and put down with the mouse, and a click picks it
+        do {
+            var picked: [String] = []; let v = MacSceneView.Board(frame: NSRect(x: 0, y: 0, width: 1000, height: 700)), w = NSWindow(contentRect: v.frame, styleMask: .borderless, backing: .buffered, defer: false); w.isReleasedWhenClosed = false; w.contentView = v
+            func run(_ n: Int) { for _ in 0..<n { s.advance(1 / 60) }; SCNTransaction.flush(); if n > 60 { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.03)) } }
+            v.stage = s; v.scene = s.scene; v.pointOfView = s.eye; v.thing = { picked.append($0) }; s.endless = false; s.resized(v.frame.size); s.arranging = true; run(400)
+            let eye = s.eye.simdWorldFront; check("desk: arranged straight from the front", abs(eye.x) < 0.02 && eye.z < -0.5 && eye.y < -0.4, eye)
+            let still = s.eye.simdPosition; s.drag(CGSize(width: 90, height: 0)); run(120); check("desk: and the camera stands still", simd_distance(still, s.eye.simdPosition) < 0.3, simd_distance(still, s.eye.simdPosition))
+            let n = s.mac.movable[cat.node]!, b = n.presentation.boundingBox; func middle() -> CGPoint { let q = v.projectPoint(n.convertPosition(SCNVector3((b.min.x + b.max.x) / 2, b.max.y * 0.35, (b.min.z + b.max.z) / 2), to: nil)); return CGPoint(x: CGFloat(q.x), y: CGFloat(q.y)) }
+            var p = middle()
+            func e(_ t: NSEvent.EventType) -> NSEvent { NSEvent.mouseEvent(with: t, location: p, modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)! }
+            v.mouseDown(with: e(.leftMouseDown)); v.mouseUp(with: e(.leftMouseUp)); check("desk: a click picks it", picked == [cat.node], (picked, p))
+            let old = ConfigStore.shared.config.desk; ConfigStore.shared.config.desk.extras = [cat]; v.mouseDown(with: e(.leftMouseDown)); p.x += 6; v.mouseDragged(with: e(.leftMouseDragged)); v.mouseUp(with: e(.leftMouseUp)); run(90); p = middle(); let x = Double(n.position.x); v.mouseDown(with: e(.leftMouseDown)); let at = p
+            for _ in 0..<8 { p.x += 2; p.y += 3; v.mouseDragged(with: e(.leftMouseDragged)); run(2) }; run(40); let now = middle()
+            check("desk: it stays under the pointer", abs((now.x - at.x) - (p.x - at.x)) < 6 && abs(now.y - p.y) < 14, (at, p, now))
+let goal = v.projectPoint(SCNVector3(-58, 2, 22)), start = p; for i in 1...20 { let k = CGFloat(i) / 20; p = CGPoint(x: start.x + (CGFloat(goal.x) - start.x) * k, y: start.y + (CGFloat(goal.y) - start.y) * k); v.mouseDragged(with: e(.leftMouseDragged)); run(2) }
+            let said = s.holding; v.mouseUp(with: e(.leftMouseUp)); run(90); let to = ConfigStore.shared.config.desk.extras.first; check("desk: dragged across the desk", abs((to?.x ?? 99) + 58) < 14 && abs(Double(n.position.x) - (to?.x ?? 99)) < 0.1 && x > 0, (x, to as Any, n.position.x)); check("desk: it lands where the ring says", said.map { abs($0.x - (to?.x ?? 99)) < 0.1 } == true, (said as Any, to as Any))
+            // the same seen from near
+            s.focus(on: cat.node); run(300); p = middle(); let near = p; v.mouseDown(with: e(.leftMouseDown)); for _ in 0..<10 { p.x -= 6; v.mouseDragged(with: e(.leftMouseDragged)); run(2) }; run(30); let held = middle()
+            check("desk: and also from near", abs((held.x - near.x) - (p.x - near.x)) < 8, (near, p, held)); v.mouseUp(with: e(.leftMouseUp)); run(200); s.focus(on: nil); run(300)
+            // far off the edge it stops at the edge
+            p = middle(); v.mouseDown(with: e(.leftMouseDown)); for _ in 0..<20 { p.x += 40; v.mouseDragged(with: e(.leftMouseDragged)) }; v.mouseUp(with: e(.leftMouseUp)); run(120)
+            check("desk: nothing falls off", Double(n.position.x) < s.mac.bench.0, (n.position.x, s.mac.bench)); ConfigStore.shared.config.desk = old
+            // nothing is put into something else
+            var into = 0; for i in 0..<200 { let c = s.mac.clear("mouse", DeskSpot(x: Double(i % 20) * 7 - 70, z: Double(i / 20) * 7 - 34, turn: Double(i * 13 % 360))); if abs(c.x) < 15 && abs(c.z) < 10 { into += 1 }; let q = s.mac.clear(cat.node, DeskSpot(x: Double(i % 20) * 7 - 70, z: Double(i / 20) * 7 - 34, turn: Double(i * 13 % 360))); if abs(q.x) < 14 && abs(q.z) < 9 { into += 1 } }; check("desk: never into the Mac", into == 0, into)
+            // the ring and its knob
+            s.pick(cat.node); run(10); let k = v.projectPoint(s.knob ?? SCNVector3Zero); p = CGPoint(x: CGFloat(k.x), y: CGFloat(k.y)); let was = Double(n.eulerAngles.y); v.mouseDown(with: e(.leftMouseDown)); for _ in 0..<20 { p.x += 6; p.y += 2; v.mouseDragged(with: e(.leftMouseDragged)); run(2) }; v.mouseUp(with: e(.leftMouseUp)); run(90)
+            check("desk: turned with the knob", abs(Double(n.eulerAngles.y) - was) > 0.2, (was, n.eulerAngles.y)); s.pick(nil); s.arranging = false; run(200)
+
+            // MARK: changes in place
+            let model = ObjectIdentifier(s.mac), camera = s.eye.simdPosition; var d2 = s.desk; d2.style.extras[0].x = 30; d2.style.top = d2.style.top == .walnut ? .oak : .walnut; d2.style.places["mouse"] = DeskSpot(x: 40, z: 20, turn: 10); s.refit(d2); run(1)
+            check("desk: a new top and place change nothing else", ObjectIdentifier(s.mac) == model && s.desk == d2 && simd_distance(camera, s.eye.simdPosition) < 1 && abs(Double(s.mac.movable["mouse"]?.position.x ?? 0) - 40) < 0.01, "")
+            d2.style.extras.append(DeskExtra(.duck, x: -50, z: 10)); s.pick(d2.style.extras[1].node); s.refit(d2); run(60); check("desk: something new has its ring and knob", s.knob != nil, ""); s.pick(nil); check("desk: something new comes in by itself", ObjectIdentifier(s.mac) == model && s.mac.movable.keys.filter { $0.hasPrefix("extra") }.count == 2 && (s.mac.movable[d2.style.extras[1].node]?.opacity ?? 0) > 0.9, s.mac.movable.keys)
+            d2.style.extras.removeLast(); s.refit(d2); check("desk: and goes", s.mac.movable.keys.filter { $0.hasPrefix("extra") }.count == 1, "")
+            let before = s.eye.simdPosition, gone = s.mac.root; d2.keyboard = d2.keyboard == .magic ? .plain : .magic; s.refit(d2); let whole = s.scene.rootNode.childNodes.filter { $0 === s.mac.root || $0 === gone }.count
+            let dim = s.mac.gear.childNodes.filter { !$0.isHidden && $0.opacity < 0.01 }.count; run(1); check("desk: another keyboard, in one step", ObjectIdentifier(s.mac) != model && whole == 1 && gone.parent == nil && simd_distance(before, s.eye.simdPosition) < 1 && dim <= 1, (whole, dim, simd_distance(before, s.eye.simdPosition)))
+
+            // MARK: walking
+            func key(_ c: UInt16, _ t: NSEvent.EventType) -> NSEvent { NSEvent.keyEvent(with: t, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber, context: nil, characters: "w", charactersIgnoringModifiers: "w", isARepeat: false, keyCode: c)! }
+            run(200); let home = s.eye.simdPosition, front = s.eye.simdWorldFront; let took = v.key(key(13, .keyDown)); run(60); let there = s.eye.simdPosition, way = there - home
+            check("walk: W goes ahead", took && s.walking && simd_dot(simd_normalize(SIMD3(way.x, 0, way.z)), simd_normalize(SIMD3(front.x, 0, front.z))) > 0.95 && simd_length(way) > 40, (home, there))
+            _ = v.key(key(13, .keyUp)); run(60); let stop = s.eye.simdPosition; run(60); check("walk: and stops", simd_distance(stop, s.eye.simdPosition) < 0.5, simd_distance(stop, s.eye.simdPosition))
+            var low: Float = 999; for c in [13, 12, 0, 2, 1, 14] as [UInt16] { _ = v.key(key(c, .keyDown)); for _ in 0..<200 { s.advance(1 / 60); let q = s.eye.simdPosition; if abs(Double(q.x)) < s.mac.bench.0, Double(q.z) < s.mac.bench.1, Double(q.z) > s.mac.bench.2 { low = min(low, q.y) } }; _ = v.key(key(c, .keyUp)) }
+            let q = s.eye.simdPosition; check("walk: never through the desk or away", low > 4 && abs(q.x) < 331 && abs(q.z) < 331 && q.y < 171, (low, q))
+            s.stand(); run(300); check("walk: and back again", !s.walking && simd_distance(home, s.eye.simdPosition) < 14, (home, s.eye.simdPosition)); w.contentView = nil
+        }
+        // the screen saver
+        check("saver: waits its time", !ScreenSaver.due(idle: 299, after: 5, busy: false) && ScreenSaver.due(idle: 301, after: 5, busy: false) && !ScreenSaver.due(idle: 999, after: 5, busy: true) && !ScreenSaver.due(idle: 10, after: 0, busy: false))
+        check("saver: not during a film", ScreenSaver.holds([12: ["PreventUserIdleDisplaySleep"]], own: 9) && !ScreenSaver.holds([9: ["PreventUserIdleDisplaySleep"]], own: 9) && !ScreenSaver.holds([12: ["PreventUserIdleSystemSleep"]], own: 9))
+        check("saver: a move, a click or a key ends it", ScreenSaver.ends(moved: 20, after: 2) && ScreenSaver.ends(moved: nil, after: 2) && !ScreenSaver.ends(moved: 3, after: 2) && !ScreenSaver.ends(moved: nil, after: 0.3))
+    }
+
+    /// The dashboard: nothing overlaps, whatever stands on it, and what is written down comes back.
+    private static func dash() {
+        func bad(_ l: [DashItem], _ w: CGFloat) -> Bool { let r = DashPack.rects(l, w); return r.indices.contains { i in r[i].maxX > w + 0.5 || r[i].minX < -0.5 || r.indices.contains { $0 > i && r[i].insetBy(dx: 0.5, dy: 0.5).intersects(r[$0]) } } }
+        check("dash: the usual one fits", !bad(DashConfig.usual, 632) && DashConfig().all.map(\.kind) == DashConfig.usual.map(\.kind), DashConfig().items)
+        check("dash: Wrapped joins an untouched one, and stays off once it was taken off", { var c = DashConfig(); c.items = DashConfig.usual.filter { $0.kind != .wrapped }.map(\.text); let joined = c.all.contains { $0.kind == .wrapped }; c.all.removeAll { $0.kind == .wrapped }; return joined && !c.all.contains { $0.kind == .wrapped } && c.all.count == DashConfig.usual.count - 1 }(), "")
+        check("groups: lid and ports are of the body, storage has its own", MacSpot.of(.lid) == .whole && MacSpot.of(.connections) == .whole && MacSpot.of(.storage) == .storage && MacSpot.of(.files) == .storage && MacSpot.look(.connections) == .ports && DockGroup.of(.wrapped) == .overview && !DockGroup.overview.tools.contains(.wrapped), "")
+        check("dash: sensors come near the top", DashConfig.usual.firstIndex { $0.kind == .sensors }! == 2, "")
+        var g = SystemRandomNumberGenerator(), wrong = 0, lost = 0, moved = 0
+        for _ in 0..<300 {
+            let l = DashKind.allCases.shuffled(using: &g).prefix(Int.random(in: 1...18, using: &g)).map { DashItem($0, $0.sizes.randomElement(using: &g)!) }, w = CGFloat.random(in: 520...1100, using: &g)
+            if bad(l, w) { wrong += 1 }
+            var c = DashConfig(); c.all = l; if let d = try? JSONEncoder().encode(c), let q = try? JSONDecoder().decode(DashConfig.self, from: d), q.all != l.filter({ DashKind.here.contains($0.kind) }) { lost += 1 }
+            // held over its own place it stays there
+            let r = DashPack.rects(l, w); for (i, x) in l.enumerated() { var o = l; o.remove(at: i); let n = DashPack.place(x, in: o, near: CGPoint(x: r[i].midX, y: r[i].midY), w); o.insert(x, at: n); if hypot(DashPack.rects(o, w)[n].midX - r[i].midX, DashPack.rects(o, w)[n].midY - r[i].midY) > 1 { moved += 1 } }
+        }
+        check("dash: nothing overlaps", wrong == 0, wrong); check("dash: remembered", lost == 0, lost); check("dash: stays where it is held", moved == 0, moved)
+        check("dash: nonsense is left out", { var c = DashConfig(); c.items = ["battery 5x3", "nothing 2x2", "battery 6x3", "load 99x1", ""]; return c.all == [DashItem(.battery), DashItem(.load)] || !MacKind.here.laptop }(), "")
+        check("dash: empty on purpose", { var c = DashConfig(); c.all = []; return c.all.isEmpty && DashConfig().all.count > 5 }(), "")
+        check("dash: pictures exist", DashKind.allCases.allSatisfy { NSImage(systemSymbolName: $0.symbol, accessibilityDescription: nil) != nil }, DashKind.allCases.filter { NSImage(systemSymbolName: $0.symbol, accessibilityDescription: nil) == nil })
+        // the names around the Mac
+        var over = 0, out = 0
+        for _ in 0..<300 {
+            let z = CGSize(width: .random(in: 500...1100, using: &g), height: .random(in: 640...1000, using: &g)), p = Dictionary(uniqueKeysWithValues: MacSpot.around.shuffled(using: &g).prefix(Int.random(in: 1...8, using: &g)).map { ($0, CGPoint(x: .random(in: 0.25...0.75, using: &g) * z.width, y: .random(in: 0.25...0.7, using: &g) * z.height)) }), n = MacPinPlan.names(p, z)
+            let r = n.values.map { CGRect(x: $0.at.x - $0.wide / 2, y: $0.at.y - 16, width: $0.wide, height: 32) }
+            if r.indices.contains(where: { i in r.indices.contains { $0 > i && r[i].intersects(r[$0]) } }) { over += 1 }; if n.count != p.count || r.contains(where: { $0.minX < 0 || $0.maxX > z.width }) { out += 1 }
+        }
+        check("names: none over another", over == 0, over); check("names: all in the window", out == 0, out)
+    }
+
+    private static func places() {
+        let parts = Place.allCases.flatMap(\.parts), listed = Place.top + Place.features + Place.bottom
+        check("places: every page once", Set(parts) == Set(Page.allCases) && parts.count == Page.allCases.count, parts.count)
+        check("places: every place once", Set(listed) == Set(Place.allCases) && listed.count == Place.allCases.count, listed.count)
+        check("places: tabs have their own names", Place.allCases.allSatisfy { Set($0.parts.map(\.tab)).count == $0.parts.count } && Set(Place.allCases.map(\.title)).count == Place.allCases.count, "")
+        check("places: pictures exist", Place.allCases.allSatisfy { NSImage(systemSymbolName: $0.symbol, accessibilityDescription: nil) != nil } && Page.allCases.allSatisfy { NSImage(systemSymbolName: $0.symbol, accessibilityDescription: nil) != nil }, Page.allCases.filter { NSImage(systemSymbolName: $0.symbol, accessibilityDescription: nil) == nil })
+        check("dock: every place in one group", Set(DockGroup.all.flatMap(\.places)) == Set(Place.allCases) && DockGroup.all.flatMap(\.places).count == Place.allCases.count && Place.allCases.allSatisfy { DockGroup.of($0).places.contains($0) }, "")
+        check("dock: every switch on the board once", FeatureBoard.groups.flatMap(\.features).map(\.id).sorted() == FeatureBoard.all.map(\.id).sorted(), FeatureBoard.groups.map(\.name))
+        dash()
+        let m = MainModel(); m.open(.battery); m.page = .power; m.open(.launcher); m.open(.battery); check("places: back to the tab I left", m.page == .power, m.page as Any)
+
+        // every Mac: its body loads, stands on something, has its fans, and each place has a view of its own there
+        for b in MacKind.Body.allCases {
+            var k = MacKind(id: ""); k.body = b; let m = MacModel(k, desk: .sample)
+            check("mac: \(b.rawValue) is there", m != nil); guard let m else { continue }
+            check("mac: \(b.rawValue) has its keys and fans", m.keys.count > 60 && (k.fans == 0) == m.fans.isEmpty && !m.shadows.isEmpty, "\(m.keys.count) keys, \(m.fans.count) of \(k.fans) fans")
+            check("mac: \(b.rawValue) can be seen from everywhere", MacSpot.allCases.allSatisfy { m.view($0).far.isFinite && m.view($0).far > 5 } && Place.features.allSatisfy { (m.view($0)?.far ?? 50) > 5 }, "")
+        }
+        for (code, colour, body, finish) in [("Mac14,10", 2, MacKind.Body.pro16, MacFinish.spaceGray), ("Mac17,13", 9, .oled14, .spaceBlack), ("Mac17,11", 1, .oled14, .silver), ("Mac17,12", 1, .oled16, .silver), ("Mac17,10", 9, .oled16, .spaceBlack)] {
+            let k = MacKind.find(model: code, colours: [colour], product: ""); check("mac: \(code) in colour \(colour)", k.body == body && k.finish == finish, "\(k.body) \(k.finish)")
+        }
+        // the family on the desk
+        do {
+            var k = MacKind(id: ""); k.body = .pro14; var all = MacDesk(); all.shut = true; all.displays = MacDesk.sample.displays
+            all.gadgets = MacGadget.Shape.allCases.map { s in s == .iphone ? .iphone("iPhone14,2") : s == .charger ? .charger(watts: 96, name: "Apple", maker: "") : MacGadget(shape: s, title: s.rawValue) }
+            let m = MacModel(k, desk: all)
+            for s in MacGadget.Shape.allCases { let n = m?.gadget(MacGadget(shape: s, title: "", cm: [7, 14, 1])), b = n?.boundingBox; check("desk: \(s.rawValue) is there", b.map { $0.max.x - $0.min.x > 2 && $0.max.y - $0.min.y > 0.5 && $0.max.x < 30 } ?? false && m?.things["gadget:" + s.rawValue] != nil, b as Any) }
+            check("desk: a closed Mac works on its monitor", m?.dock?.cm == MacDesk.sample.displays[0].cm && m?.opens(nil, .desk) == false && m?.opens(.screen, .displays) == false && m?.opens(.screen, .wallpaper) == true && m?.opens(nil, nil) == true && m?.opens(.inside, .fans) == true)
+            check("desk: the iPad has a picture", m?.faces[3] != nil && m?.screens.childNodes.contains { $0.name?.hasPrefix("tablet:") == true } == true)
+            let s = m?.seats(.speakers, .mixer) ?? [:], x = m?.line.all.compactMap { s[$0.name] } ?? []; check("desk: nothing stands on something else", x == x.sorted() && Set(x).count == x.count && x.count > 8, x)
+            var o = all; o.shut = false; let q = MacModel(k, desk: o); check("desk: open, only what matters", q?.dock == nil && q?.seats(.notch, .camera).count == 1 && q?.seats(.speakers, .mixer).count == 10 && q?.seats(.trackpad, .pad).isEmpty == true, q?.seats(.speakers, .mixer).keys as Any)
+        }
+        for (cm, home, w, name) in [(26.48, false, 28.16, "13 Pro"), (26.29, false, 28.06, "12.9 Pro"), (26.29, true, 30.57, "first 12.9"), (19.7, true, 24.0, "9.7"), (17.65, false, 19.54, "mini"), (22.71, false, 24.76, "Air"), (21.4, true, 25.06, "10.5"), (20.78, true, 25.06, "10.2"), (15.96, true, 20.32, "mini 5")] { let p = MacPad.find(cm: cm, home: home); check("iPad \(name)", p.w == w && p.home == home, p) }
+        check("iPad without a word about its button", MacPad.find(cm: 19.7, home: nil).home && !MacPad.find(cm: 22.97, home: nil).home)
+        func ear(_ p: Int, _ apple: Bool, _ major: Int, _ minor: Int, _ n: String) -> MacGadget.Shape? { MacGadget.bluetooth(product: p, apple: apple, major: major, minor: minor, name: n)?.shape }
+        for (g, w) in [(ear(0x2014, true, 4, 6, "X"), MacGadget.Shape.airpodsPro), (ear(0x2024, true, 4, 6, "X"), .airpodsPro), (ear(0x200F, true, 4, 6, "X"), .airpods), (ear(0x2013, true, 4, 6, "X"), .airpods3), (ear(0x200A, true, 4, 6, "X"), .airpodsMax), (ear(1, false, 4, 5, "Kitchen"), .speaker), (ear(1, false, 4, 6, "Over Ear 7"), .headphones), (ear(1, false, 4, 6, "Tiny Buds"), .earbuds), (ear(1, false, 5, 2, "Wireless Controller"), .controller), (ear(1, true, 7, 1, "Watch"), .watch), (ear(1, false, 5, 1, "Keyboard"), nil), (ear(1, false, 2, 3, "Phone"), nil)] as [(MacGadget.Shape?, MacGadget.Shape?)] { check("bluetooth: \(w?.rawValue ?? "nothing")", g == w, g as Any) }
+        for (m, w) in [("iPhone14,2", 7.15), ("iPhone14,3", 7.76), ("iPhone14,4", 6.42), ("iPhone99,9", 7.15)] { let g = MacGadget.iphone(m); check("phone \(m)", g.cm.x == w && !g.title.isEmpty, g) }
+        check("chargers grow with their watts", [20, 30, 35, 70, 96, 140].map { MacGadget.charger(watts: $0, name: "", maker: "").cm.x }.reduce(into: (true, 0.0)) { $0 = ($0.0 && $1 > $0.1, $1) }.0)
+        // the needle of the sound meter sinks in silence, whatever came before
+        do { var l = MicMonitor.silence; for _ in 0..<50 { l = MicMonitor.needle(l, -100) }; let quiet = l; l = MicMonitor.needle(l, -12); let loud = l; for _ in 0..<40 { l = MicMonitor.needle(l, -55) }; let room = l; for _ in 0..<200 { l = MicMonitor.needle(l, -100) }; check("meter: silence is 0 dB, not 100", quiet == -100 && loud == -12 && room == -52 || room == -55 && l == -100, (quiet, loud, room, l)) }
+        let desk = MacDesk.places(MacDesk.sample.displays); check("mac: the second monitor stands to the right", (desk[2]?.x ?? 0) > 40 && desk[1]?.x == 0, desk)
+        guard let s = MacStage(calm: false) else { check("mac: the model is there", false); return }
+        check("mac: keys, fans and lid", s.mac.keys.count == 78 && s.mac.fans.count == 2 && s.mac.lid.childNodes.count > 6, s.mac.keys.count)
+        check("mac: every part is in the walk, and leads somewhere", Set(MacSpot.around + [.lid, .ports]) == Set(MacSpot.allCases) && MacSpot.allCases.allSatisfy { !$0.places.isEmpty }, "")
+        func run(_ t: Double) -> Bool { var fine = true; for _ in 0..<Int(t * 60) { s.advance(1 / 60); let p = s.eye.position; fine = fine && p.x.isFinite && p.y > 0.3 && (p.x * p.x + p.y * p.y + p.z * p.z).squareRoot() > 17 }; return fine }
+        s.start(); check("mac: the lid starts shut", abs(Double(s.mac.lid.eulerAngles.x) - 88 * .pi / 180) < 0.02, s.mac.lid.eulerAngles); check("mac: it opens", run(3.5) && abs(Double(s.mac.lid.eulerAngles.x) + 18 * .pi / 180) < 0.03, s.mac.lid.eulerAngles)
+        for p in MacSpot.around + [.notch, .whole, .keyboard] {
+            s.go(p); let way = run(3); let a = s.eye.position; _ = run(0.5); let b = s.eye.position, d = (pow(a.x - b.x, 2) + pow(a.y - b.y, 2) + pow(a.z - b.z, 2)).squareRoot()
+            check("mac: to \(p), above the desk, and it stops", way && d < 1.2, d)
+        }
+        s.go(.inside); _ = run(0.3); s.go(.lid); check("mac: another way halfway", run(3), ""); s.go(nil); _ = run(3)
+        check("mac: whole again", s.mac.base.opacity > 0.99 && abs(s.mac.deck.position.y) < 0.05 && s.mac.inside.isHidden && s.mac.plug.isHidden, s.mac.base.opacity)
+        if let q = MacStage(calm: true) { q.go(.trackpad); q.advance(1 / 60); let a = q.eye.position; q.advance(1); check("mac: with less motion it is there at once", SCNVector3EqualToVector3(a, q.eye.position), a) }
     }
 
     private static func lowBattery() {

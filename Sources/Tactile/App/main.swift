@@ -117,6 +117,10 @@ if let i = CommandLine.arguments.firstIndex(of: "--storagescan"), i + 1 < Comman
     exit(0)
 }
 
+// `Tactile --mac-shots DIR`: the 3D MacBook, drawn to PNGs.
+if let i = CommandLine.arguments.firstIndex(of: "--mac-shots"), i + 1 < CommandLine.arguments.count {
+    MacShots.run(URL(fileURLWithPath: CommandLine.arguments[i + 1]), Array(CommandLine.arguments[(i + 2)...]))
+}
 // `Tactile --linktest`: links from the Mac widgets act only with the right key.
 if CommandLine.arguments.contains("--linktest") {
     let f = WidgetFeed.shared, k = f.build().key, t = FocusTimer.shared
@@ -138,6 +142,10 @@ if CommandLine.arguments.contains("--cursortest") {
     print("after:  \(CursorHider.isVisible.map(String.init) ?? "?")")
     exit(0)
 }
+
+// `Tactile --extraslive OUT.txt`: the newer features on this Mac's real hardware. Counts and numbers only; no picture is kept.
+if let i = CommandLine.arguments.firstIndex(of: "--extraslive"), i + 1 < CommandLine.arguments.count { ExtrasLive.run(URL(fileURLWithPath: CommandLine.arguments[i + 1])) }
+if CommandLine.arguments.contains("--plainwindow") { ExtrasLive.plainWindow() }
 
 // `Tactile --hudtest`: show the overlay with a simulated finger for a few seconds.
 if CommandLine.arguments.contains("--hudtest") {
@@ -341,6 +349,7 @@ if let i = CommandLine.arguments.firstIndex(of: "--windowtest"), i + 1 < Command
                 total += 1; if ok { pass += 1 }
                 print(ok ? "ok  " : "FAIL", a.label, "→", got, ok ? "" : "want \(want)")
             }
+            let flowed = ConfigStore.shared.config.windows.flow; ConfigStore.shared.config.windows.flow = false; defer { ConfigStore.shared.config.windows.flow = flowed }
             check(.leftHalf, CGRect(x: 0, y: 0, width: 0.5, height: 1))
             check(.leftHalf, CGRect(x: 0, y: 0, width: 2.0 / 3, height: 1))      // cycles
             check(.leftHalf, CGRect(x: 0, y: 0, width: 1.0 / 3, height: 1))
@@ -439,7 +448,9 @@ if let i = CommandLine.arguments.firstIndex(of: "--utilitytest"), i + 1 < Comman
 }
 
 // `Tactile --featuretest`: sums, search, the charge rules and the equaliser. It changes no setting and plays nothing.
+if CommandLine.arguments.contains("--flowtest") { FeatureTest.flowTest() }
 if CommandLine.arguments.contains("--featuretest") { exit(FeatureTest.run()) }
+if CommandLine.arguments.contains("--shot-test") { exit(ShotCopy.test()) }
 
 // `Tactile --switchertest PID`: finds, minimises and brings forward the windows of a test app. Names of other windows are not printed.
 if let i = CommandLine.arguments.firstIndex(of: "--switchertest"), CommandLine.arguments.count > i + 1, let pid = pid_t(CommandLine.arguments[i + 1]) {

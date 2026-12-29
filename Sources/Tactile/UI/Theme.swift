@@ -102,17 +102,19 @@ extension View {
 /// The floor under a page of the main window: its colour over cream, or over ink. It stands still, so an open window costs nothing.
 struct PageFloor: View {
     let tint: Color
+    /// Dark whatever the look says.
+    var night = false
     var body: some View {
-        let look = LookBook.shared, dark = look.dark, t = Tone(tint)
-        let paper = look.palette.tone.hex == "#FF5A1F" ? Tone(1, 0.95, 0.87) : Tone(1, 1, 1).mix(look.palette.tone, 0.09), night = Tone(0.055, 0.057, 0.062).mix(look.palette.tone, 0.05)
+        let look = LookBook.shared, dark = look.dark || night, t = Tone(tint)
+        let paper = look.palette.tone.hex == "#FF5A1F" ? Tone(1, 0.95, 0.87) : Tone(1, 1, 1).mix(look.palette.tone, 0.09), dusk = Tone(0.055, 0.057, 0.062).mix(look.palette.tone, 0.05)
         GeometryReader { g in
             let w = max(g.size.width, g.size.height)
             ZStack {
                 switch look.theme.ground {
-                case .flat: (dark ? night.mix(t, 0.22) : Tone(1, 1, 1).mix(t, 0.62)).color
-                case .plain: (dark ? night : paper).color
+                case .flat: (dark ? dusk.mix(t, 0.22) : Tone(1, 1, 1).mix(t, 0.62)).color
+                case .plain: (dark ? dusk : paper).color
                 case .glow:
-                    (dark ? night : paper).color
+                    (dark ? dusk : paper).color
                     if dark {
                         spot(tint.opacity(0.42), x: 1.02, y: -0.06, r: w * 0.55, g)
                         spot(Dawn.amber.opacity(0.16), x: 0.18, y: 1.08, r: w * 0.46, g)

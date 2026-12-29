@@ -405,8 +405,8 @@ struct PortsView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let colW: CGFloat = 240
-            let laptopW = max(320, min(geo.size.width - 2 * (colW + 20 + 110), (geo.size.height - 170) * 1.43))
+            let colW: CGFloat = 205
+            let laptopW = max(270, min(geo.size.width - 2 * (colW + 20 + 72), (geo.size.height - 170) * 1.43))
             let laptopH = laptopW / 1.43
             let laptop = CGRect(x: (geo.size.width - laptopW) / 2, y: 70, width: laptopW, height: laptopH)
             ZStack(alignment: .topLeading) {

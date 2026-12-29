@@ -337,7 +337,7 @@ final class ChargeController: ObservableObject {
         if !b.external { return ("On battery", "Will stop at \(limit)% when you plug in.") }
         if b.percent > limit { return ("Above the limit", "Runs on the battery until it's back at \(limit)%.") }
         if b.percent == limit { return ("Holding at \(limit)%", "The Mac runs from the charger.") }
-        return (b.charging ? "Charging to \(limit)%" : "Plugged in", b.charging ? "Then the Mac runs from the charger." : "macOS starts charging in a moment.")
+        return (b.charging ? "Charging to \(limit)%" : "Plugged in", b.charging ? "" : "Charging starts in a moment")
     }
 }
 
@@ -423,7 +423,7 @@ struct ChargePage: View {
 
     var body: some View {
         let b = ports.battery, c = store.config.charge, s = charge.status(c, b)
-        PageForm(heroHeight: 214) {
+        PageForm(heroHeight: 214, wide: 640) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .top, spacing: 20) {
                     BigValue(value: "\(b.percent)", unit: "%").fixedSize()
@@ -474,8 +474,6 @@ struct ChargePage: View {
                 Toggle("Pause charging when the battery is hot", isOn: $store.config.charge.heat)
                 if c.heat { SliderRow(title: "Pause at", value: $store.config.charge.heatLimit, range: 30...45) { "\(Int($0))°C" } }
                 Toggle("Tell me when it's charged", isOn: $store.config.charge.announce)
-            } footer: {
-                Footnote("macOS keeps the limit, so it also works while the Mac sleeps and when Tactile is closed. The morning charge and the heat pause need the Mac awake\(charge.exact ? "" : "; below 80% the heat pause needs the step above"). A new limit can take a few minutes to start, and every few weeks macOS charges to 100% once to measure the battery.")
             }
             .disabled(!c.enabled)
         }

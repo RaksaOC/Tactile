@@ -37,8 +37,8 @@ final class NowPlaying: ObservableObject {
     /// Keeps the demo track (screenshots and renders), ignoring real players.
     private var demo = false
 
-    func loadDemo() {
-        demo = true; timer?.invalidate(); timer = nil; artwork = nil
+    func loadDemo(art: NSImage? = nil) {
+        demo = true; timer?.invalidate(); timer = nil; artwork = art
         title = "Midnight City"; artist = "M83"; album = "Hurry Up, We're Dreaming"; isPlaying = true
         duration = 244; position = 81; positionDate = Date(); source = "Music"
     }

@@ -111,13 +111,14 @@ enum HapticPattern: String, Codable, CaseIterable, Identifiable {
 
 /// What the pad feels like while a finger slides over it.
 enum HapticTexture: String, Codable, CaseIterable, Identifiable {
-    case off, silk, grain, ribs, gravel, grid, cobble, engine, hum, pulse
+    case off, silk, grain, ribs, gravel, zip, sand, corduroy, bubbleWrap, rope, stairs, grid, cobble, engine, hum, pulse
     var id: String { rawValue }
     var label: String {
         switch self {
         case .off: return "Smooth"
         case .hum: return "Constant hum"
         case .pulse: return "Slow pulse"
+        case .bubbleWrap: return "Bubble wrap"
         default: return rawValue.capitalized
         }
     }
@@ -128,6 +129,12 @@ enum HapticTexture: String, Codable, CaseIterable, Identifiable {
         case .grain: return "Like fine wood"
         case .ribs: return "Even ridges"
         case .gravel: return "Uneven little stones"
+        case .zip: return "Teeth, close and even, with a catch"
+        case .sand: return "Fine, and never twice the same"
+        case .corduroy: return "Two soft ribs, then a gap"
+        case .bubbleWrap: return "Pops where you don't expect them"
+        case .rope: return "A thick twist, over and over"
+        case .stairs: return "One firm step at a time"
         case .grid: return "A click at every line of a grid"
         case .cobble: return "Big, slow bumps"
         case .engine: return "Rougher the faster you go"
@@ -141,7 +148,7 @@ enum HapticTexture: String, Codable, CaseIterable, Identifiable {
 
 /// Decides when a sliding finger should feel a bump. Distances are parts of the pad's height.
 struct TextureWalker {
-    private var last: CGPoint?, walked = 0.0, next = 0.0, cell: (Int, Int)?
+    private var last: CGPoint?, walked = 0.0, next = 0.0, cell: (Int, Int)?, count = 0
     private var seed: UInt64 = 88172645463325252
 
     private mutating func random() -> Double { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; return Double(seed % 10_000) / 10_000 }
@@ -167,10 +174,19 @@ struct TextureWalker {
             guard walked > (0.05 - 0.035 * speed) * spacing else { return nil }
             walked = 0; return tap(speed)
         default:
-            let base = [HapticTexture.silk: 0.014, .grain: 0.026, .ribs: 0.05, .gravel: 0.045, .cobble: 0.15][texture]! * spacing
+            let base = [HapticTexture.silk: 0.014, .grain: 0.026, .ribs: 0.05, .gravel: 0.045, .cobble: 0.15, .zip: 0.02, .sand: 0.018, .corduroy: 0.022, .bubbleWrap: 0.12, .rope: 0.055, .stairs: 0.2][texture]! * spacing
             if next == 0 { next = base }
             guard walked >= next else { return nil }
-            walked = 0
+            walked = 0; count += 1
+            switch texture {
+            case .zip: next = base; return tap(count % 12 == 0 ? 1 : 0.25)
+            case .sand: next = base * (0.4 + random() * 1.3); return tap(random() * 0.3)
+            case .corduroy: next = count % 2 == 0 ? base * 2.4 : base; return tap(0.35)
+            case .bubbleWrap: next = base * (0.3 + random() * 1.7); return tap(random() > 0.25 ? 1 : 0.4)
+            case .rope: next = count % 3 == 0 ? base * 1.7 : base * 0.5; return tap(count % 3 == 1 ? 0.8 : 0.2)
+            case .stairs: next = base; return tap(1)
+            default: break
+            }
             next = texture == .gravel ? base * (0.35 + random() * 1.4) : texture == .grain ? base * (0.8 + random() * 0.4) : base
             return tap(texture == .silk ? 0 : texture == .cobble ? 1 : texture == .gravel ? random() : 0.4)
         }

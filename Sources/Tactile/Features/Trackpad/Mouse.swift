@@ -145,6 +145,19 @@ final class PointerTuner {
         }
     }
 
+    private var steadied: [(key: String, was: NSNumber)] = []
+    /// Slows the built-in trackpad's pointer down for a while; `false` gives the old speed back.
+    func steady(_ on: Bool) {
+        guard let setProp, on != !steadied.isEmpty else { return }
+        for s in services where (prop(s, "Built-In") as? Bool) == true || (prop(s, "Built-In") as? Int) == 1 {
+            for k in ["HIDTrackpadAcceleration", "HIDPointerAcceleration"] {
+                if on { if let v = prop(s, k) as? NSNumber, v.intValue > 0 { steadied.append((k, v)); _ = setProp(s, k as CFString, NSNumber(value: Int(v.doubleValue * 0.4))) } }
+                else if let v = steadied.first(where: { $0.key == k }) { _ = setProp(s, k as CFString, v.was) }
+            }
+        }
+        if !on { steadied = [] }
+    }
+
     /// Applies the config if it differs from what the devices report. Cheap; called every few seconds
     /// so it also covers mice that reconnect and System Settings writing its own values.
     func apply(_ c: MouseConfig) {
@@ -554,9 +567,7 @@ struct MousePage: View {
             Section {
                 Toggle("Reverse vertical scrolling", isOn: $store.config.mouse.wheelReverseVertical)
                 Toggle("Reverse horizontal scrolling", isOn: $store.config.mouse.wheelReverseHorizontal)
-                Picker("Scrolling", selection: $store.config.mouse.wheelMode) {
-                    ForEach(WheelMode.allCases) { Text($0.label).tag($0) }
-                }
+                ChipPicker("Scrolling", WheelMode.allCases, \.mouse.wheelMode, store, name: \.label)
                 switch store.config.mouse.wheelMode {
                 case .system: EmptyView()
                 case .smooth:
@@ -567,16 +578,12 @@ struct MousePage: View {
                 case .pixels:
                     SliderRow(title: "Pixels per notch", value: $store.config.mouse.wheelPixels, range: 4...240) { "\(Int($0)) px" }
                 }
-            } header: { Text("Mouse wheel") } footer: {
-                Footnote("Linear turns off macOS's wheel acceleration, so every notch moves the same distance. Smooth glides instead of jumping.")
-            }
+            } header: { Text("Mouse wheel") }
 
             Section {
                 Toggle("Reverse vertical scrolling", isOn: $store.config.mouse.trackpadReverseVertical)
                 Toggle("Reverse horizontal scrolling", isOn: $store.config.mouse.trackpadReverseHorizontal)
-            } header: { Text("Trackpad & Magic Mouse") } footer: {
-                Footnote("macOS's Natural Scrolling setting applies to every device. Reverse just the mouse wheel above to keep natural scrolling on the trackpad, or the other way round. Magic Mouse scrolls smoothly like a trackpad, so it counts as one here.")
-            }
+            } header: { Text("Trackpad & Magic Mouse") }
 
             Section {
                 modifierPicker("⌘ Command", $store.config.mouse.modCommand)
@@ -584,9 +591,7 @@ struct MousePage: View {
                 modifierPicker("⌥ Option", $store.config.mouse.modOption)
                 modifierPicker("⌃ Control", $store.config.mouse.modControl)
                 Toggle("Also apply to trackpad scrolling", isOn: $store.config.mouse.modifiersOnTrackpad)
-            } header: { Text("Holding a key while scrolling") } footer: {
-                Footnote("Default leaves the key to macOS and the app. ⌃ Control scrolling is also macOS's screen zoom when that's turned on in Accessibility.")
-            }
+            } header: { Text("Holding a key while scrolling") }
 
             Section {
                 Picker("Acceleration", selection: $store.config.mouse.pointerMode) {
@@ -599,9 +604,7 @@ struct MousePage: View {
                 case .linear:
                     SliderRow(title: "Speed", value: $store.config.mouse.pointerSpeed, range: 0.25...4) { String(format: "%.2f×", $0) }
                 }
-            } header: { Text("Pointer (mice)") } footer: {
-                Footnote("No acceleration means the pointer moves exactly as far as the mouse does, whatever the speed: steadier for design work and games. The built-in trackpad isn't changed. Turning this back to macOS default restores your previous setting.")
-            }
+            } header: { Text("Pointer (mice)") }
 
             Section {
                 Toggle("Back and forward buttons work everywhere", isOn: $store.config.mouse.universalBackForward)
@@ -613,18 +616,14 @@ struct MousePage: View {
                 Toggle("Hold the middle button and move to scroll", isOn: $store.config.mouse.middleDragScroll)
                 ForEach(Self.buttons, id: \.0) { b in buttonRow(b.0, b.1) }
                 SliderRow(title: "Ignore double clicks faster than", value: $store.config.mouse.debounceMs, range: 0...150) { $0 < 1 ? "Off" : "\(Int($0)) ms" }
-            } header: { Text("Buttons") } footer: {
-                Footnote("Back and forward send ⌘[ and ⌘] in the listed apps, which ignore mouse side buttons on their own (browsers like Chrome already handle them). A quick middle click without moving still clicks. The double-click filter fixes a worn switch that clicks twice.")
-            }
+            } header: { Text("Buttons") }
 
             Section {
                 LabeledContent("Leave these apps alone") {
                     TextField("", text: $store.config.mouse.excludedApps, prompt: Text("e.g. a game")).textFieldStyle(.roundedBorder).frame(maxWidth: 360)
                 }
                 Toggle("Mouse & scroll tweaks", isOn: $store.config.mouse.enabled)
-            } header: { Text("Exceptions") } footer: {
-                Footnote("Scrolling and button changes are skipped while a listed app is in front. App names as shown in the menu bar, separated by commas.")
-            }
+            } header: { Text("Exceptions") }
         }
     }
 
@@ -635,7 +634,7 @@ struct MousePage: View {
                 ForEach(mouse.devices.filter { $0.builtIn || $0.name.range(of: "(?i)keyboard|\\bkb\\b", options: .regularExpression) == nil }) { d in
                     HStack(spacing: 8) {
                         Image(systemName: d.builtIn ? "rectangle.and.hand.point.up.left" : "computermouse").frame(width: 22)
-                        Text(d.builtIn ? "Built-in trackpad" : d.name).foregroundStyle(.white)
+                        Text(d.builtIn ? "Built-in trackpad" : ConfigStore.pretend ? "Mouse" : d.name).foregroundStyle(.white)
                         if !d.transport.isEmpty, !d.builtIn { Text(d.transport).foregroundStyle(.white.faint(0.45)) }
                     }
                     .font(.system(size: 13, weight: .medium))

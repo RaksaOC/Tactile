@@ -251,7 +251,6 @@ struct TweaksPage: View {
                 Image(systemName: "hare.fill").font(.system(size: 34)).foregroundStyle(Dawn.tangerine)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("\(tweaks.enabled.count) of \(Tweak.all.count) speed-ups on").font(.system(size: 22, weight: .bold, design: .rounded)).foregroundStyle(.white)
-                    Text("Snappier macOS, plus a tap under your fingers for every gesture").font(.callout).foregroundStyle(.white.faint(0.7))
                 }
                 Spacer()
                 ForEach(Array(tweaks.pendingRestart).sorted(by: { $0.rawValue < $1.rawValue }), id: \.self) { r in
@@ -265,12 +264,7 @@ struct TweaksPage: View {
             ForEach(groups, id: \.self) { g in
                 Section {
                     ForEach(Tweak.all.filter { $0.group == g }) { t in
-                        Toggle(isOn: Binding(get: { tweaks.enabled.contains(t.id) }, set: { tweaks.set(t, $0) })) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(t.title)
-                                Text(t.detail).font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
+                        Toggle(isOn: Binding(get: { tweaks.enabled.contains(t.id) }, set: { tweaks.set(t, $0); MacPageModel.open?.play("tweak." + t.id, MacMoment.tweak(t.id), off: !$0) })) { Text(t.title) }.help(t.detail)
                     }
                     if g == "Spaces & Mission Control" {
                         LabeledContent("Switch Spaces with a quick fade") {
@@ -283,15 +277,13 @@ struct TweaksPage: View {
             }
             Section {
                 if tweaks.pendingRestart.contains(.apps) {
-                    Text("Window and keyboard changes apply to apps as you reopen them.").font(.caption).foregroundStyle(.secondary)
+                    Text("Reopen your apps to see it.").font(.caption).foregroundStyle(.secondary)
                 }
                 Button("Turn all speed-ups off") { tweaks.resetAll() }
-            } footer: {
-                Footnote("Each switch writes or removes one standard macOS setting (defaults), so turning it off puts macOS back exactly as it was.")
             }
 
             Section {
-                LabeledContent("Taps and textures for every gesture") { Button("Haptics & Keyboard") { MainWindow.shared.show(.haptics) } }
+                LabeledContent("Taps and textures for every gesture") { Button("Haptics") { MainWindow.shared.show(.haptics) } }
             }
         }
     }

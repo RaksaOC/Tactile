@@ -3,24 +3,32 @@ import AVFoundation
 import CoreLocation
 import EventKit
 import ServiceManagement
+import Speech
 import SwiftUI
 
 // MARK: - Pages
 
 enum Page: String, CaseIterable, Identifiable, Hashable {
-    case overview
-    case controlPad, notch, slap, knock, hinge
+    case overview, desk
+    case controlPad, notch, slap, hinge
     case launcher, storage, windows, switcher, mixer, mouse, clipboard, menuBar, widgets, awake, tweaks
     case wallpaper, stats, fans, look, ring
+    case timer, guardian, heat
     case motion, light, force, sound, camera, haptics
     case charge, ports, power, bluetooth, network, disks
-    case general, permissions
+    case capture, monitors, prompter, keyboard, voice, ambience, scanner, convert, uninstall, lock, privacy
+    case body, fingers, face, booth, games, weather, wrapped
+    case general, permissions, info
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .overview: return "Dashboard"
+        case .overview: return "Your Mac"
+        case .desk: return "Your Desk"
+        case .timer: return "Focus Timer & Breaks"
+        case .guardian: return "Alarm & Locks"
+        case .heat: return "Temperatures"
         case .wallpaper: return "Live Wallpaper"
         case .ring: return "Ring Light"
         case .stats: return "Stats"
@@ -40,28 +48,50 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
         case .windows: return "Window Snapping"
         case .notch: return "Notch"
         case .awake: return "Awake & Lid"
-        case .slap: return "Slap"
-        case .knock: return "Knock Codes"
+        case .slap: return "Slap & Knock"
         case .hinge: return "Hinge"
-        case .motion: return "Motion & Alarm"
+        case .motion: return "Motion"
         case .light: return "Ambient Light"
         case .force: return "Trackpad Force"
         case .sound: return "Sound"
         case .camera: return "Camera"
-        case .haptics: return "Haptics & Keyboard"
+        case .haptics: return "Haptics"
         case .ports: return "Ports & Cables"
-        case .power: return "Power & Thermals"
+        case .power: return "Power"
         case .bluetooth: return "Bluetooth"
         case .network: return "Wi‑Fi & Network"
         case .disks: return "Disks"
         case .general: return "General"
+        case .capture: return "Screenshots"
+        case .monitors: return "Displays"
+        case .prompter: return "Teleprompter"
+        case .keyboard: return "Keyboard"
+        case .voice: return "Dictation & Voice"
+        case .ambience: return "Focus Sounds"
+        case .scanner: return "Scan & QR"
+        case .convert: return "Convert"
+        case .uninstall: return "Uninstaller"
+        case .lock: return "App Lock"
+        case .privacy: return "Check-up"
+        case .body: return "Body & Bumps"
+        case .fingers: return "Finger Tricks"
+        case .face: return "Head & Face"
+        case .booth: return "Photo Booth"
+        case .games: return "Games & Pet"
+        case .weather: return "Desktop Weather"
+        case .wrapped: return "Wrapped"
         case .permissions: return "Permissions"
+        case .info: return "Info"
         }
     }
 
     var symbol: String {
         switch self {
-        case .overview: return "rectangle.3.group.fill"
+        case .overview: return "macbook"
+        case .desk: return "lamp.desk.fill"
+        case .timer: return "timer"
+        case .guardian: return "lock.shield.fill"
+        case .heat: return "thermometer.medium"
         case .wallpaper: return "sparkles.tv.fill"
         case .ring: return "rectangle.inset.filled"
         case .stats: return "chart.bar.fill"
@@ -82,7 +112,6 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
         case .notch: return "rectangle.topthird.inset.filled"
         case .awake: return "cup.and.saucer.fill"
         case .slap: return "hand.raised.fill"
-        case .knock: return "hand.tap.fill"
         case .hinge: return "laptopcomputer"
         case .motion: return "gyroscope"
         case .light: return "sun.max.fill"
@@ -96,7 +125,26 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
         case .network: return "wifi"
         case .disks: return "internaldrive.fill"
         case .general: return "gearshape.fill"
+        case .capture: return "camera.viewfinder"
+        case .monitors: return "display.2"
+        case .prompter: return "text.aligncenter"
+        case .keyboard: return "keyboard.fill"
+        case .voice: return "mic.fill"
+        case .ambience: return "cloud.rain.fill"
+        case .scanner: return "doc.viewfinder.fill"
+        case .convert: return "arrow.triangle.2.circlepath"
+        case .uninstall: return "shippingbox.fill"
+        case .lock: return "lock.app.dashed"
+        case .privacy: return "eye.trianglebadge.exclamationmark.fill"
+        case .body: return "heart.text.square.fill"
+        case .fingers: return "hand.point.up.left.fill"
+        case .face: return "face.smiling.inverse"
+        case .booth: return "photo.stack.fill"
+        case .games: return "gamecontroller.fill"
+        case .weather: return "cloud.sun.rain.fill"
+        case .wrapped: return "trophy.fill"
         case .permissions: return "checkmark.shield.fill"
+        case .info: return "info.circle.fill"
         }
     }
 
@@ -105,10 +153,14 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .controlPad, .clipboard, .sound, .storage, .launcher, .stats, .look: return Dawn.tangerine
         case .slap, .tweaks, .motion: return Dawn.deep
-        case .overview, .knock, .awake, .light, .power, .widgets, .charge, .switcher, .ring, .permissions: return Dawn.amber
+        case .awake, .light, .power, .widgets, .charge, .switcher, .ring, .permissions, .info: return Dawn.amber
         case .hinge, .windows, .camera, .ports, .bluetooth, .network, .mixer, .fans, .wallpaper: return Dawn.sky
         case .notch, .menuBar, .haptics, .disks: return Dawn.ink
         case .mouse, .force, .general: return Dawn.steel
+        case .capture, .keyboard, .convert, .fingers, .wrapped, .heat, .overview: return Dawn.tangerine
+        case .voice, .uninstall, .body, .games: return Dawn.deep
+        case .prompter, .scanner, .lock, .booth, .guardian, .desk: return Dawn.amber
+        case .monitors, .ambience, .privacy, .face, .weather, .timer: return Dawn.sky
         }
     }
 
@@ -116,6 +168,7 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
     var floor: Color {
         switch self {
         case .notch, .haptics: return Dawn.tangerine
+        case .overview: return Dawn.amber
         case .menuBar, .disks, .mouse, .general: return Dawn.sky
         case .force: return Dawn.amber
         default: return tint
@@ -124,22 +177,23 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
 
     /// For marks on black.
     var glow: Color { tint == Dawn.ink || tint == Dawn.steel ? Dawn.cream : tint }
-
-    static let sections: [(String, [Page])] = [
-        ("", [.overview]),
-        ("Tools", [.controlPad, .notch, .slap, .knock, .hinge]),
-        ("Utilities", [.launcher, .switcher, .storage, .windows, .mixer, .wallpaper, .ring, .clipboard, .mouse, .menuBar, .widgets, .awake, .tweaks]),
-        ("Sensors", [.motion, .light, .force, .sound, .camera, .haptics]),
-        ("Hardware", [.stats, .fans, .charge, .ports, .power, .bluetooth, .network, .disks]),
-        ("Tactile", [.look, .general, .permissions]),
-    ]
 }
 
 final class MainModel: ObservableObject {
     @Published var page: Page? = .overview
-    @Published var search = ""
+    @Published var search = "" { didSet { if search != oldValue { chosen = nil; hits = PageSearch.find(search) } } }
+    private(set) var hits: [PageSearch.Hit] = []
     /// Picked with the arrow keys.
-    @Published var chosen: Page?
+    @Published var chosen: String?
+    /// The search is open.
+    @Published var searching = false
+    /// The tab a place was left on.
+    private var last: [Place: Page] = [:]
+
+    func open(_ p: Place) {
+        if let page { last[page.place] = page }
+        page = last[p] ?? p.parts[0]
+    }
 }
 
 final class MainWindow: NSObject, NSWindowDelegate {
@@ -150,12 +204,14 @@ final class MainWindow: NSObject, NSWindowDelegate {
     func show(_ page: Page? = nil) {
         if let page { model.page = page }
         if window == nil {
-            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1320, height: 860),
+            // wide enough for the Mac and a panel beside it, and never more than the screen has
+            let room = NSScreen.main?.visibleFrame.size ?? NSSize(width: 1440, height: 900)
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: min(1720, room.width * 0.94), height: min(1020, room.height * 0.92)),
                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
             w.title = "Tactile"
             w.titlebarAppearsTransparent = true
             w.titleVisibility = .hidden
-            // an empty toolbar moves the window's buttons down and in, clear of the sidebar's round corner
+            // an empty toolbar moves the window's buttons down and in, clear of the round corner
             let bar = NSToolbar(identifier: "TactileMain"); bar.showsBaselineSeparator = false
             w.toolbar = bar
             w.toolbarStyle = .unified
@@ -166,7 +222,7 @@ final class MainWindow: NSObject, NSWindowDelegate {
             w.delegate = self
             w.contentView = NSHostingView(rootView: MainView(model: model, store: ConfigStore.shared))
             w.center()
-            w.setFrameAutosaveName("TactileMain")
+            w.setFrameAutosaveName("TactileMac")
             window = w
         }
         NSApp.activate(ignoringOtherApps: true)
@@ -175,47 +231,52 @@ final class MainWindow: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         ForceLab.shared.stopCapture()
-        model.search = ""
+        model.search = ""; model.searching = false; WindowSight.shared.look(true)
         // Tear the view tree down so live pages stop their sensors.
         window?.contentView = nil
         window = nil
     }
+
+    func windowDidChangeOcclusionState(_ notification: Notification) { WindowSight.shared.look(window?.occlusionState.contains(.visible) == true) }
 
     func windowDidResignKey(_ notification: Notification) {
         ForceLab.shared.stopCapture()
     }
 }
 
+/// The Mac stands in the middle of everything. What it can do floats beside it.
 struct MainView: View {
     @ObservedObject var model: MainModel
     @ObservedObject var store: ConfigStore
 
     var body: some View {
         let page = model.page ?? .overview
-        ZStack {
+        ZStack(alignment: .topLeading) {
             PageFloor(tint: page.floor).id(page.floor).transition(.opacity)
-            HStack(spacing: 0) {
-                Sidebar(model: model)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(page.title.uppercased())
-                        .font(.giant(58)).foregroundStyle(Dawn.text).tracking(-1.5).lineLimit(1).minimumScaleFactor(0.4)
-                        .frame(maxWidth: .infinity, minHeight: 62, alignment: .leading)
-                        .padding(.horizontal, 26).padding(.top, 34)
-                        .accessibilityAddTraits(.isHeader)
-                    detail
-                }
-            }
+            MacPage(store: store, model: model)
         }
-        .animation(.easeOut(duration: 0.3), value: page)
+        .animation(.easeOut(duration: 0.3), value: page.floor)
         .tint(Dawn.control)
         .ignoresSafeArea(edges: .top)
         .frame(minWidth: 1000, minHeight: 640)
     }
+}
+
+/// One page, whole.
+struct PageView: View {
+    @ObservedObject var model: MainModel
+    @ObservedObject var store: ConfigStore
+
+    var body: some View { detail }
 
     private var detail: some View {
             Group {
                 switch model.page ?? .overview {
                 case .overview: DashboardPage(store: store, go: { model.page = $0 })
+                case .desk: DeskPage(store: store)
+                case .timer: TimerPage(store: store)
+                case .guardian: GuardPage(store: store)
+                case .heat: HeatPage(store: store)
                 case .controlPad: ControlPadPage(store: store)
                 case .launcher: LauncherPage(store: store)
                 case .mixer: MixerPage(store: store)
@@ -236,7 +297,6 @@ struct MainView: View {
                 case .notch: NotchPage(store: store)
                 case .awake: AwakePage(store: store)
                 case .slap: SlapPage(store: store)
-                case .knock: KnockPage(store: store)
                 case .hinge: HingePage(store: store)
                 case .motion: MotionPage(store: store)
                 case .light: LightPage(store: store)
@@ -251,6 +311,25 @@ struct MainView: View {
                 case .disks: DisksPage(store: store)
                 case .general: GeneralPage(store: store)
                 case .permissions: PermissionsPage()
+                case .info: InfoPage()
+                case .capture: CapturePage(store: store)
+                case .monitors: MonitorsPage(store: store)
+                case .prompter: PrompterPage(store: store)
+                case .keyboard: KeyboardPage(store: store)
+                case .voice: VoicePage(store: store)
+                case .ambience: AmbiencePage(store: store)
+                case .scanner: ScannerPage()
+                case .convert: ConvertPage(store: store)
+                case .uninstall: UninstallPage()
+                case .lock: AppLockPage(store: store)
+                case .privacy: PrivacyPage()
+                case .body: BodyPage(store: store)
+                case .fingers: FingersPage(store: store)
+                case .face: FacePage(store: store)
+                case .booth: BoothPage(store: store)
+                case .games: GamesPage(store: store)
+                case .weather: WeatherPage(store: store)
+                case .wrapped: WrappedPage(store: store)
                 }
             }
             .id(model.page)
@@ -259,101 +338,100 @@ struct MainView: View {
     }
 }
 
-/// The list of tools: a slab of ink on the floor.
-private struct Sidebar: View {
+/// The name of a page, in the big letters.
+struct PageHeading: View {
+    let text: String
+    var body: some View {
+        Text(text.uppercased())
+            .font(.giant(58)).foregroundStyle(Dawn.text).tracking(-1.5).lineLimit(1).minimumScaleFactor(0.4)
+            .frame(maxWidth: .infinity, minHeight: 62, alignment: .leading)
+            .padding(.horizontal, 26).padding(.top, 34)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// The pages of one place, side by side.
+struct PlaceTabs: View {
     @ObservedObject var model: MainModel
-    @State private var hover: Page?
-    @FocusState private var searching: Bool
+    let place: Place
+    @Namespace private var space
 
     var body: some View {
-        let hits = PageSearch.find(model.search), looking = !model.search.trimmingCharacters(in: .whitespaces).isEmpty, first = marked(hits)
-        VStack(spacing: 0) {
-        SidebarSearchField(text: $model.search, focused: $searching, move: step, open: { if let p = marked(PageSearch.find(model.search)) { model.page = p } })
-        .onChange(of: model.search) { model.chosen = nil }
-        ScrollViewReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 2) {
-                    if looking {
-                        ForEach(hits) { h in row(h.page, setting: h.setting, marked: h.page == first).id(h.page) }
-                        if hits.isEmpty { Text("Nothing found").font(.system(size: 13, weight: .medium)).foregroundStyle(.white.faint(0.6)).frame(maxWidth: .infinity).padding(.top, 24) }
-                    } else { ForEach(Array(Page.sections.enumerated()), id: \.offset) { _, section in
-                        if !section.0.isEmpty {
-                            Text(section.0).font(.system(size: 12, weight: .bold).width(.expanded)).foregroundStyle(.white.faint(0.6))
-                                .padding(.horizontal, 10).padding(.top, 14).padding(.bottom, 4)
-                        }
-                        ForEach(section.1) { p in row(p).id(p) }
-                    } }
+        HStack(spacing: 3) {
+            ForEach(place.parts) { p in
+                let on = model.page == p
+                Button { model.page = p } label: {
+                    Text(p.tab).font(.system(size: 13, weight: .semibold)).foregroundStyle(on ? Dawn.cream : Dawn.text.opacity(0.75))
+                        .padding(.horizontal, 14).frame(height: 30)
+                        .background { if on { RoundedRectangle(cornerRadius: corner(15), style: .continuous).fill(Dawn.slab).matchedGeometryEffect(id: "tab", in: space) } }
+                        .contentShape(Rectangle())
                 }
-                .padding(.horizontal, 10).padding(.bottom, 14)
+                .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
             }
-            .scrollIndicators(.never)
-            .onAppear { if let p = model.page { proxy.scrollTo(p, anchor: .center) } }
-            .onChange(of: model.page) { _, p in if let p { withAnimation { proxy.scrollTo(p) } } }
-            .onChange(of: model.chosen) { _, p in if let p { proxy.scrollTo(p) } }
         }
-        .clipped() // rows must not slide under the window's buttons
-        UpdateCard() }
-        .padding(.top, 48)
-        .frame(width: 226)
-        .slab(22)
-        .padding(8)
-        .focusable().focusEffectDisabled()
-        .onMoveCommand { d in
-            let all = Page.sections.flatMap(\.1)
-            guard let i = all.firstIndex(of: model.page ?? .overview) else { return }
-            if d == .down, i + 1 < all.count { model.page = all[i + 1] }
-            if d == .up, i > 0 { model.page = all[i - 1] }
-        }
+        .padding(3).background(RoundedRectangle(cornerRadius: corner(18), style: .continuous).fill(Dawn.row))
+        .animation(.spring(response: 0.3, dampingFraction: 0.85), value: model.page)
     }
+}
 
-    /// What Return opens.
-    private func marked(_ hits: [PageSearch.Hit]) -> Page? { hits.contains { $0.page == model.chosen } ? model.chosen : hits.first?.page }
+/// A setting that was found, under its page. What is a feature can be switched right here.
+struct SettingLine: View {
+    let setting: Setting, marked: Bool
+    @ObservedObject var store: ConfigStore
+    let open: () -> Void
+    @State private var hover = false
 
-    private func step(_ d: Int) {
-        let hits = PageSearch.find(model.search), at = marked(hits)
-        guard let i = hits.firstIndex(where: { $0.page == at }) else { return }
-        model.chosen = hits[min(max(i + d, 0), hits.count - 1)].page
-    }
-
-    /// marked: what Return opens while searching.
-    private func row(_ p: Page, setting: String? = nil, marked: Bool = false) -> some View {
-        let on = (model.page ?? .overview) == p
-        return Button { model.page = p } label: {
-            HStack(spacing: 10) {
-                Image(systemName: p.symbol)
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(Dawn.on(p.tint))
-                    .frame(width: 25, height: 25)
-                    .background(RoundedRectangle(cornerRadius: corner(8), style: .continuous).fill(p.tint == Dawn.ink ? Color(white: 0.24) : p.tint))
+    var body: some View {
+        let f = setting.feature
+        HStack(spacing: 6) {
+            Button(action: open) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(p.title).font(.system(size: 13, weight: on ? .bold : .medium)).lineLimit(1)
-                    if let setting { Text(setting).font(.system(size: 10.5, weight: .medium)).opacity(0.65).lineLimit(1) }
+                    Text(setting.name).font(.system(size: 12, weight: .medium)).lineLimit(2).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    if !setting.section.isEmpty, setting.section != setting.name { Text(setting.section).font(.system(size: 10, weight: .medium)).opacity(0.55).lineLimit(1) }
                 }
-                Spacer(minLength: 0)
+                .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             }
-            .foregroundStyle(on ? Dawn.ink : .white)
-            .padding(.horizontal, 7).frame(height: setting != nil ? 42 : LookBook.shared.theme.compact ? 29 : 35)
-            .background(RoundedRectangle(cornerRadius: corner(12), style: .continuous).fill(on ? Dawn.cream : .white.opacity(hover == p ? 0.1 : 0)))
-            .overlay(RoundedRectangle(cornerRadius: corner(12), style: .continuous).strokeBorder(.white.opacity(marked && !on ? 0.45 : 0), lineWidth: 1.5))
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            if let f, f.id != "fans", f.id != "limit" { Toggle(f.name, isOn: Binding(get: { f.get(store.config) }, set: { v in FeatureBoard.set(f, v, &store.config) })).toggleStyle(InkSwitch(night: true)) }
         }
-        .buttonStyle(.plain)
-        .onHover { hover = $0 ? p : (hover == p ? nil : hover) }
-        .accessibilityAddTraits(on ? .isSelected : [])
+        .foregroundStyle(.white.opacity(0.9)).padding(.vertical, 5).padding(.leading, 10).padding(.trailing, 6).frame(minHeight: 28)
+        .background(RoundedRectangle(cornerRadius: corner(9), style: .continuous).fill(.white.opacity(marked ? 0.2 : hover ? 0.1 : 0)))
+        .padding(.leading, 24).overlay(alignment: .leading) { Rectangle().fill(.white.opacity(0.16)).frame(width: 1).padding(.leading, 19) }
+        .onHover { hover = $0 }
     }
 }
 
 // MARK: - Shared building blocks
 
+private struct PanelWidthKey: EnvironmentKey { static let defaultValue: CGFloat? = nil }
+extension EnvironmentValues { /// How wide the floating panel around a page is.
+    var panelWidth: CGFloat? { get { self[PanelWidthKey.self] } set { self[PanelWidthKey.self] = newValue } }
+}
+/// Lays a view out at one width and shows it at another, smaller all over.
+private struct ShrinkLayout: Layout {
+    let width: CGFloat, scale: CGFloat
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { let s = subviews[0].sizeThatFits(ProposedViewSize(width: width, height: nil)); return CGSize(width: width * scale, height: s.height * scale) }
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) { subviews[0].place(at: CGPoint(x: b.midX, y: b.midY), anchor: .center, proposal: ProposedViewSize(width: width, height: nil)) }
+}
+extension View {
+    @ViewBuilder func shrunk(to room: CGFloat?, from wide: CGFloat) -> some View {
+        if let room, room < wide { ShrinkLayout(width: wide, scale: room / wide) { frame(width: wide).scaleEffect(room / wide) } } else { self }
+    }
+}
+
 /// Dark rounded card for live sensor views.
 struct Hero<Content: View>: View {
     var height: CGFloat? = nil
+    /// The width it is drawn for. In a narrower panel all of it becomes smaller together, so nothing is cut off.
+    var wide: CGFloat = 600
+    @Environment(\.panelWidth) private var panel
     @ViewBuilder var content: Content
 
     var body: some View {
         content
             .frame(maxWidth: .infinity)
             .frame(height: height)
+            .shrunk(to: panel.map { $0 - 92 }, from: wide)
             .padding(16)
             .slab(24)
             .environment(\.colorScheme, .dark)
@@ -364,13 +442,14 @@ struct Hero<Content: View>: View {
 /// A Form with a live hero card on top.
 struct PageForm<HeroContent: View, Content: View>: View {
     var heroHeight: CGFloat? = nil
+    var wide: CGFloat = 600
     @ViewBuilder var hero: HeroContent
     @ViewBuilder var content: Content
 
     var body: some View {
         Form {
             Section {
-                Hero(height: heroHeight) { hero }
+                Hero(height: heroHeight, wide: wide) { hero }
                     .listRowInsets(EdgeInsets())
             }
             .listRowBackground(Color.clear)
@@ -472,10 +551,32 @@ struct MeterBar: View {
 }
 
 extension View {
-    /// Runs `start` when the view appears and `stop` when it goes away.
-    func live(_ start: @escaping () -> Void, _ stop: @escaping () -> Void) -> some View {
-        onAppear(perform: start).onDisappear(perform: stop)
+    /// Runs `start` when the view appears and `stop` when it goes away, or while nobody can see the window.
+    func live(_ start: @escaping () -> Void, _ stop: @escaping () -> Void) -> some View { modifier(Live(start: start, stop: stop)) }
+}
+
+/// Whether any part of the window can be seen: not covered, not on another desktop, not in the Dock.
+final class WindowSight: ObservableObject {
+    static let shared = WindowSight()
+    @Published private(set) var open = true
+    private var later: DispatchWorkItem?
+    /// Closing waits a moment, so a short look at another desktop changes nothing.
+    func look(_ seen: Bool) {
+        later?.cancel(); later = nil
+        if seen { if !open { open = true } } else if open, !MacPageModel.always {
+            let w = DispatchWorkItem { [weak self] in self?.open = false }; later = w; DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: w)
+        }
     }
+}
+private struct Live: ViewModifier {
+    let start: () -> Void, stop: () -> Void
+    @ObservedObject private var sight = WindowSight.shared
+    @State private var here = false
+    @State private var on = false
+    func body(content: Content) -> some View {
+        content.onAppear { here = true; set(sight.open) }.onDisappear { here = false; set(false) }.onChange(of: sight.open) { _, o in set(here && o) }
+    }
+    private func set(_ v: Bool) { guard v != on else { return }; on = v; v ? start() : stop() }
 }
 
 // MARK: - General
@@ -528,13 +629,17 @@ struct PermissionsPage: View {
     var body: some View {
         Form {
             Section {
-                permission("Accessibility", "Control pad hold key, tilt-scroll, sending keys", AXIsProcessTrusted() ? .granted : .missing,
+                permission("Accessibility", "Control pad, keyboard features, Dock previews, sending keys", AXIsProcessTrusted() ? .granted : .missing,
                            "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") { Permissions.promptAccessibility() }
-                permission("Camera", "Notch mirror, presence, gestures, posture, alarm photos", status(AVCaptureDevice.authorizationStatus(for: .video)),
+                permission("Camera", "Mirror, gestures, posture, photo booth, scanner, head and hand features", status(AVCaptureDevice.authorizationStatus(for: .video)),
                            "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera") { AVCaptureDevice.requestAccess(for: .video) { _ in } }
-                permission("Microphone", "Noise meter, clap and whistle commands", status(AVCaptureDevice.authorizationStatus(for: .audio)),
+                permission("Microphone", "Noise meter, claps, dictation, voice changer", status(AVCaptureDevice.authorizationStatus(for: .audio)),
                            "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone") { AVCaptureDevice.requestAccess(for: .audio) { _ in } }
-                permission("Location", "Wi‑Fi network names (for places)", NetworkLab.shared.locationAuthorized ? .granted : .missing,
+                permission("Speech", "Dictation, on this Mac only", SFSpeechRecognizer.authorizationStatus() == .authorized ? .granted : .missing,
+                           "x-apple.systempreferences:com.apple.preference.security?Privacy_SpeechRecognition") { SFSpeechRecognizer.requestAuthorization { _ in } }
+                permission("Screen Recording", "Screenshots, window and Dock previews", CGPreflightScreenCaptureAccess() ? .granted : .missing,
+                           "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") { CGRequestScreenCaptureAccess() }
+                permission("Location", "Wi‑Fi network names, weather like outside", NetworkLab.shared.locationAuthorized ? .granted : .missing,
                            "x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices") { NetworkLab.shared.requestLocation() }
                 permission("Calendar", "Upcoming events in the notch", EKEventStore.authorizationStatus(for: .event) == .fullAccess ? .granted : .missing,
                            "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars") { CalendarService.shared.refresh() }
@@ -542,8 +647,6 @@ struct PermissionsPage: View {
                            "x-apple.systempreferences:com.apple.preference.security?Privacy_AudioCapture") { AudioSpectrum.shared.retain(key: "probe"); DispatchQueue.main.asyncAfter(deadline: .now() + 2) { AudioSpectrum.shared.release(key: "probe") } }
                 permission("Automation", "Music/Spotify now playing, Dark Mode switching", .unknown,
                            "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") { Appearance.setDark(Appearance.isDark) }
-            } footer: {
-                Footnote("Each feature asks for its permission the first time you turn it on. Everything stays on this Mac.")
             }
             .id(tick)
         }

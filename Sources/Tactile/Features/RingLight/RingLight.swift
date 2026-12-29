@@ -400,15 +400,15 @@ struct RingPage: View {
             .padding(8)
         } content: {
             Section("Light") {
-                Picker("Colour", selection: $store.config.ring.tone) { ForEach(RingTone.allCases) { Text($0.label).tag($0) } }.pickerStyle(.segmented)
+                ChipPicker("Colour", RingTone.allCases, \.ring.tone, store, name: \.label)
                 if c.tone == .white { SliderRow(title: "Warmth", value: $store.config.ring.kelvin, range: 2000...9000) { "\(Int($0 / 100) * 100) K" } }
                 if c.tone == .colour || c.tone == .two { ColorPicker(c.tone == .two ? "First colour" : "Colour", selection: hex(\.colour), supportsOpacity: false) }
                 if c.tone == .two { ColorPicker("Second colour", selection: hex(\.second), supportsOpacity: false) }
                 SliderRow(title: "Brightness", value: $store.config.ring.level, range: 0.1...1) { "\(Int($0 * 100))%" }
-                Picker("Movement", selection: $store.config.ring.motion) { ForEach(RingMotion.allCases) { Text($0.label).tag($0) } }.pickerStyle(.segmented)
+                ChipPicker("Movement", RingMotion.allCases, \.ring.motion, store, name: \.label)
             }
             Section("Shape") {
-                Picker("Shape", selection: $store.config.ring.shape) { ForEach(RingShape.allCases) { Text($0.label).tag($0) } }.pickerStyle(.segmented)
+                ChipPicker("Shape", RingShape.allCases, \.ring.shape, store, name: \.label)
                 if c.shape == .edge { SliderRow(title: "Corners", value: $store.config.ring.corners, range: 0...1) { "\(Int($0 * 100))%" } }
                 else { SliderRow(title: "Size", value: $store.config.ring.size, range: 0.3...1) { "\(Int($0 * 100))%" } }
                 SliderRow(title: "Thickness", value: $store.config.ring.thickness, range: 0...1) { "\(Int($0 * 100))%" }
@@ -424,7 +424,7 @@ struct RingPage: View {
                 Toggle("Make way for the pointer", isOn: $store.config.ring.pointer)
                 Toggle("Turn on with the camera", isOn: $store.config.ring.withCamera)
                 Toggle("Show me in the middle", isOn: $store.config.ring.mirror)
-            } footer: { Footnote("You can click and type through the light. It's also in the launcher, the menu bar widgets and every list of actions.") }
+            }
         }
     }
     private func hex(_ k: WritableKeyPath<RingConfig, String>) -> Binding<Color> {

@@ -195,7 +195,6 @@ struct WidgetMenuView: View {
             case .ring: RingMenu(store: store)
             case .controlPad:
                 Toggle("Control pad", isOn: $store.config.enabled)
-                Text("Hold \(store.config.trigger.label) and touch the trackpad to bring it up.").font(.caption).foregroundStyle(.secondary)
             case .slap:
                 Toggle("Slap the Mac to trigger actions", isOn: $store.config.slap.enabled)
             case .notch:
@@ -224,7 +223,6 @@ struct WidgetMenuView: View {
                 }
                 if let r = awake.remaining { Text("Awake for \(AwakePage.format(r)) more").font(.caption).foregroundStyle(.secondary) }
             case .windows:
-                Text("Click a zone to put the front window there").font(.caption).foregroundStyle(.secondary)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 76), spacing: 8)], spacing: 8) {
                     ForEach(SnapLayout.all) { layout in
                         LayoutTile(layout: layout, onPick: { zone in

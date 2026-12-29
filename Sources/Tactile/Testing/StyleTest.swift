@@ -124,6 +124,36 @@ enum StyleTest {
     private static func notch(_ check: (String, Bool, Any) -> Void) {
         var c = NotchConfig(); check("tabs as before", c.pages.map(\.id) == ["home", "shelf", "mirror", "tools"], c.pages); check("light with the mirror", c.page(with: .ring)?.id == "mirror", "")
         c.shelf = false; c.calendar = false; check("old switches count", c.pages.count == 3 && c.pages[0].blocks == [.music], c.pages); c.tabs = [NotchPageSpec(id: "x", blocks: [.stats])]; check("own tabs win", c.pages.map(\.id) == ["x"], "")
+        do {
+            // when a closing notch has gone 98% of the way
+            func shut(_ c: NotchConfig) -> Double { let s = c.spring(open: false); return stride(from: 0.0, to: 3, by: 0.005).first { s.value(target: 1.0, time: $0) >= 0.98 } ?? 9 }
+            var p = NotchConfig(); let one = shut(p); check("closes within 0.3 s of the pointer leaving", p.closeDelay + one < 0.3, p.closeDelay + one)
+            p.speed = 2; check("twice the speed, half the time", abs(shut(p) - one / 2) <= 0.006, shut(p))
+            p.speed = 0.5; check("half the speed", abs(shut(p) - one * 2) <= 0.011, shut(p))
+            p.speed = 0; check("no speed has a limit", shut(p) < 1, shut(p))
+        }
+        do {
+            let n = CGSize(width: 190, height: 38); check("starts as the black notch", c.form == .notch && c.finish == .black && c.place == .auto, "")
+            for f in NotchForm.allCases {
+                for real in [true, false] {
+                    let shut = NotchFrame(form: f, real: real, open: false, notch: n), open = NotchFrame(form: f, real: real, open: true, notch: n)
+                    check("\(f.rawValue) shut: \(real ? "around the notch" : "free if it floats")", shut.loose == (f.floats && !real) && (shut.loose || (shut.top == 0 && shut.seat == n)), shut)
+                    check("\(f.rawValue) open: clear of a real notch", open.loose == f.floats && (!open.loose || !real || open.top >= n.height), open)
+                    check("\(f.rawValue) fits its window", open.top + NotchConfig.openHeights.upperBound + open.below + 20 <= NotchConfig.openHeights.upperBound + 140, open.top + open.below)
+                }
+            }
+            let r = CGRect(x: 0, y: 0, width: 120, height: 26)
+            for f in NotchForm.allCases { for real in [true, false] { for o in [true, false] {
+                let b = NotchFrame(form: f, real: real, open: o, notch: n).shape(tall: false).path(in: r).boundingRect
+                for h in stride(from: 20.0, through: 210, by: 10) { // while it grows
+                    let k = CGRect(x: 0, y: 0, width: 60 + h * 2, height: h), g = NotchFrame(form: f, real: real, open: o, notch: n).shape(tall: h > 40).path(in: k)
+                    if !k.insetBy(dx: -0.5, dy: -0.5).contains(g.boundingRect) || g.contains(CGPoint(x: k.midX, y: h + 1)) { check("\(f.rawValue) stays in its room at \(h)", false, g.boundingRect) }
+                }
+                check("\(f.rawValue) stays in its room", r.insetBy(dx: -0.5, dy: -0.5).contains(b) && b.width > 80, b)
+            } } }
+            c.form = .boxes; c.finish = .glass; c.place = .pointer
+            let back = (try? JSONEncoder().encode(c)).flatMap { try? JSONDecoder().decode(NotchConfig.self, from: $0) }; check("the look is kept", back == c, back as Any)
+        }
         c = NotchConfig(); check("next and the ends", c.neighbour(of: "home", 1) == "shelf" && c.neighbour(of: "home", -1) == nil && c.neighbour(of: "tools", 1) == nil && c.neighbour(of: "gone", 1) == "shelf", "")
         let n = CGSize(width: 185, height: 32); check("size as before", c.openSize(notch: n) == CGSize(width: 600, height: 214) && c.wing == 0, c.openSize(notch: n)); c.openWidth = 5000; c.openHeight = 1; check("size has limits", c.openSize(notch: n) == CGSize(width: 1000, height: 180), c.openSize(notch: n))
         c.extraWidth = 100; check("wider when closed", c.wing == 50, c.wing); c.left = .time; check("room for the time", c.wing == 54, c.wing); c.extraWidth = 300; check("or more", c.wing == 150, c.wing)
